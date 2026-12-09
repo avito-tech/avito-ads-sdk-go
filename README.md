@@ -11,14 +11,14 @@ Go SDK для API **Авито Реклама** (Avito Ads API).
 - [Возможности API Авито Реклама](https://ads-help.avito.com/external/api)
 - [Техническая документация API](https://developers.avito.ru/api-catalog/ads/documentation)
 
-Покрывает все основные методы API: аккаунт и баланс, дочерние аккаунты и переводы средств, рекламодателей, договоры, кампании, группы объявлений, креативы, статистику и управление пользователями. Построен **только на стандартной библиотеке** — никаких внешних зависимостей, поэтому встраивается в любой проект и не конфликтует с вашим набором библиотек.
+Покрывает все основные методы API: аккаунт, баланс и дерево кампаний, дочерние аккаунты и переводы средств, рекламодателей, договоры, кампании, группы объявлений, креативы, статистику и управление пользователями. Построен **только на стандартной библиотеке** — никаких внешних зависимостей, поэтому встраивается в любой проект и не конфликтует с вашим набором библиотек.
 
 ## Версия
 
-Версия SDK равна версии публичного API (swagger): SDK `1.5.1` реализует swagger `1.5.1`.
+Версия SDK равна версии публичного API (swagger): SDK `1.7.1` реализует swagger `1.7.1`.
 
 ```go
-fmt.Println(avito.Version, avito.APIVersion) // 1.5.1 1.5.1
+fmt.Println(avito.Version, avito.APIVersion) // 1.7.1 1.7.1
 ```
 
 Спецификация, по которой собран SDK, лежит в [`openapi.json`](openapi.json).
@@ -103,14 +103,14 @@ client, _ := avito.NewClient(id, secret, accountID,
 ### User-Agent
 
 По умолчанию SDK отправляет `User-Agent: avito-ads-sdk-go/<версия>` (например,
-`avito-ads-sdk-go/1.5.1`) — и в запрос токена, и в запросы к API. `WithUserAgent` не заменяет
+`avito-ads-sdk-go/1.7.1`) — и в запрос токена, и в запросы к API. `WithUserAgent` не заменяет
 метку SDK, а добавляет своё значение перед ней:
 
 | Опция | Заголовок |
 |---|---|
-| не задана | `avito-ads-sdk-go/1.5.1` |
-| `WithUserAgent("my-app/1.0")` | `my-app/1.0 avito-ads-sdk-go/1.5.1` |
-| `WithUserAgent("my-app/1.0 avito-ads-sdk-go/1.5.1")` | без изменений (метка не дублируется) |
+| не задана | `avito-ads-sdk-go/1.7.1` |
+| `WithUserAgent("my-app/1.0")` | `my-app/1.0 avito-ads-sdk-go/1.7.1` |
+| `WithUserAgent("my-app/1.0 avito-ads-sdk-go/1.7.1")` | без изменений (метка не дублируется) |
 
 | Окружение | Базовый адрес |
 |---|---|
@@ -125,6 +125,10 @@ ctx := context.Background()
 // Аккаунт
 account, _ := client.Account.Get(ctx)
 balance, _ := client.Account.GetBalance(ctx)
+
+// Дерево кампаний, групп и креативов (ID и названия): всё дерево или выбранные кампании
+tree, _ := client.Account.GetEntityTree(ctx)
+tree, _ = client.Account.GetEntityTree(ctx, 555, 556)
 
 // Дочерние аккаунты и переводы (сумма >= 1)
 children, _ := client.ChildAccount.List(ctx)
@@ -183,6 +187,57 @@ _ = client.Campaigns.Iterate(ctx, avito.ListRequest{}, func(c avito.Campaign) bo
 SDK не проверяет значения перечислений в ответах: если API вернёт статус, код причины или
 периодичность бюджета, которых нет в константах SDK, значение сохранится в поле без ошибки.
 
+### Дерево аккаунта
+
+`Account.GetEntityTree` возвращает кампании с вложенными группами и креативами — у каждой
+сущности ID и название. Без аргументов — всё дерево аккаунта, с ID — только эти кампании.
+Пустой список равен вызову без ID. Дубли, чужие и несуществующие ID API молча пропускает.
+За вызов передавайте до ~1000 ID: длинный адрес запроса сервер отклоняет (414).
+
+```go
+tree, err := client.Account.GetEntityTree(ctx)
+if err != nil {
+	log.Fatal(err)
+}
+for _, c := range tree.Campaigns {
+	for _, g := range c.Groups { // пустой список, если групп нет
+		fmt.Println(c.Name, "/", g.Name, "— креативов:", len(g.Creatives))
+	}
+}
+```
+
+### Стратегия, цели и посадочная страница
+
+```go
+_ = client.Campaigns.Iterate(ctx, avito.ListRequest{}, func(c avito.Campaign) bool {
+	if c.CampaignStrategy == avito.CampaignStrategyMaxConversion && c.Goals != nil {
+		fmt.Println(c.Name, "цели на Авито:", c.Goals.ClickIn, "цели счётчика:", c.Goals.ClickOut)
+	}
+	if c.Landing != nil { // nil — посадочной нет
+		fmt.Println("переход:", c.Landing.Link, c.Landing.TargetType)
+	}
+	return true
+})
+```
+
+`Landing` есть у кампании и креатива: `Link` — готовая актуальная ссылка, `TargetType` —
+`external`, `item`, `user_profile`, `brands_profile` или `brandspace` (константы
+`LandingTargetType*`, новое значение сохранится как есть). Ссылка креатива — `Creative.Link`;
+`Creative.OriginURL` устарело. Значения полей ККТУ креатива — словарь `Creative.KKTUFieldValues`
+(ID поля → строка), прежнее представление `KKTUFields` сохраняется.
+
+### Ставка группы
+
+`Group.Bidding` — сохранённая настройка ставки: `Mode` (`manual` или `autoBid`), `AutoBidMode`
+(`minBid` или `maxBid`) и `Price` — ставка или верхняя граница автоставки в рублях с НДС с
+копейками (`*float64`: для `minBid` — `nil`).
+
+```go
+if b := group.Bidding; b != nil && b.Mode == avito.GroupBiddingModeAutoBid && b.Price != nil {
+	fmt.Printf("автоставка %s, граница %.2f ₽\n", b.AutoBidMode, *b.Price)
+}
+```
+
 ### Бюджет кампании: nil вместо нуля
 
 `Campaign.Budget` и `Campaign.BudgetKopeks` — `*int64`. Если у групп кампании разная
@@ -198,7 +253,7 @@ default:
 }
 ```
 
-Точные суммы в копейках: `Balance.BalanceKopeks`, `Balance.BonusBalanceKopeks`,
+`Balance.Balance` и `Balance.BonusBalance` — целые рубли без копеек. Точные суммы в копейках: `Balance.BalanceKopeks`, `Balance.BonusBalanceKopeks`,
 `StatsData.SpendKopeks`, `StatsData.SpendBonusKopeks`, `Campaign.BudgetKopeks`,
 `Group.BudgetKopeks`, `Group.PriceKopeks`.
 
@@ -243,9 +298,17 @@ if err == nil && len(created.Warnings) > 0 {
 }
 ```
 
+### Дочерний аккаунт
+
+`ChildAccount.CreateNonpayerChild(ctx, shortName, selfAdvertisingEnabled)` — `shortName` до 63
+символов; `selfAdvertisingEnabled` разрешает рекламировать родительский аккаунт (в API по
+умолчанию `true`, SDK передаёт значение явно).
+
 ## Договоры
 
-`ContractBuilder` проверяет обязательные поля по типу договора ещё до запроса.
+`ContractBuilder` проверяет обязательные поля по типу договора ещё до запроса. Флаги
+`ReportingRequired` и `FundsAllocationToPrincipal` необязательны: без вызова поле не
+передаётся и API подставит `false`, явно заданное значение (в том числе `false`) уходит как есть.
 
 ```go
 builder := avito.IntermediaryContract().
@@ -267,6 +330,16 @@ created, err := client.Contracts.Create(ctx, builder)
 ```
 
 Также доступны `avito.ServiceContract()` и `avito.ExternalContract("CID")`. Доп. соглашение — через `.ParentID(...)` (без `Intermediary`).
+
+Фильтр договоров по сторонам: `Clients(ids)` и `Contractors(ids)` — по ID, `ClientsBy` и
+`ContractorsBy` — полным фильтром стороны (ID, ИНН, роли) на основе `AdvertisersFilter`.
+
+```go
+f := avito.NewContractsFilter().
+	Clients([]int64{987654321}).
+	ContractorsBy(avito.NewAdvertisersFilter().INNs([]string{"7712345678"}))
+page, _ := client.Contracts.List(ctx, avito.ListRequest{Filter: f.Map()})
+```
 
 ## Пагинация
 
@@ -298,6 +371,31 @@ page, _ := client.Campaigns.List(ctx, avito.ListRequest{Filter: f.Map()})
 
 Пустой фильтр корректно сериализуется в JSON-объект `{}`, как требует API.
 
+## Права ключа
+
+Права API-ключа выбираются в кабинете при создании или изменении ключа (**Аккаунт → API**) и
+в запросе токена не передаются. Если ключу не хватает права, API отвечает 403
+(`avito.IsAccessDenied(err)`). Право `public` есть у любого действующего ключа аккаунта.
+
+| Метод SDK | Право |
+|---|---|
+| `Account.Get`, `Account.GetEntityTree` | `public` |
+| `Account.GetBalance` | `billing.read` |
+| `Account.CreateSandboxAccount` | не проверяется (только песочница) |
+| `ChildAccount.List` | `account.read` |
+| `ChildAccount.ListWithBalances` | `account.read` и `billing.read` |
+| `ChildAccount.CreateNonpayerChild` | `account.write` |
+| `ChildAccount.TransferFunds`, `ChildAccount.TransferBonus` | `billing.write` |
+| `Users.List` | `account.read` |
+| `Users.Add`, `Users.SetRole`, `Users.Delete` | `account.write` |
+| `Advertisers.List`, `Contracts.List` (и `Iterate`) | `advertiser.read` |
+| `Advertisers.Create`, `Contracts.Create`, `Contracts.CreateRaw` | `advertiser.write` |
+| `Campaigns.List`, `Groups.List`, `Creatives.List` (и `Iterate`) | `campaign.read` |
+| `Groups.ChangeBudget`, `Groups.ChangePrice` | `campaign.write` |
+| `Statistics.Campaign`, `Statistics.Groups`, `Statistics.Creatives` | `stats.read` |
+
+Подробнее — в разделе «Авторизация» [технической документации API](https://developers.avito.ru/api-catalog/ads/documentation).
+
 ## Обработка ошибок
 
 ```go
@@ -319,7 +417,7 @@ default:
 }
 ```
 
-Хелперы: `IsBadRequest`, `IsAuthentication`, `IsAccessDenied`, `IsNotFound`, `IsConflict` (409), `IsRateLimit`, `IsServerError`. Ошибки валидации на стороне клиента оборачивают `avito.ErrValidation` (проверяйте через `errors.Is`).
+Хелперы: `IsBadRequest`, `IsAuthentication`, `IsAccessDenied` (403: ключу не хватает права), `IsNotFound`, `IsConflict` (409), `IsRateLimit`, `IsServerError`. Ошибки валидации на стороне клиента оборачивают `avito.ErrValidation` (проверяйте через `errors.Is`).
 
 ## Интеграция в популярные фреймворки
 

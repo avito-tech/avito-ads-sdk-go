@@ -13,6 +13,7 @@ import (
 type recordedRequest struct {
 	Method string
 	Path   string
+	Query  string
 	Auth   string
 	UA     string
 	Body   string
@@ -46,6 +47,7 @@ func (ts *testServer) dispatch(w http.ResponseWriter, r *http.Request) {
 	ts.requests = append(ts.requests, recordedRequest{
 		Method: r.Method,
 		Path:   r.URL.Path,
+		Query:  r.URL.RawQuery,
 		Auth:   r.Header.Get("Authorization"),
 		UA:     r.Header.Get("User-Agent"),
 		Body:   string(bodyBytes),

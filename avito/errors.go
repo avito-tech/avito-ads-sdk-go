@@ -52,7 +52,9 @@ func IsBadRequest(err error) bool { return statusError(err, 400) }
 // IsAuthentication сообщает, что ошибка — это HTTP 401.
 func IsAuthentication(err error) bool { return statusError(err, 401) }
 
-// IsAccessDenied сообщает, что ошибка — это HTTP 403.
+// IsAccessDenied сообщает, что ошибка — это HTTP 403: ключу не хватает права
+// для метода (нужное право указано в описании каждого метода), ключ выпущен
+// для другого аккаунта или аккаунту недоступен API.
 func IsAccessDenied(err error) bool { return statusError(err, 403) }
 
 // IsNotFound сообщает, что ошибка — это HTTP 404.

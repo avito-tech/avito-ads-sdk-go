@@ -10,8 +10,8 @@ package avito
 // только на входе (роли пользователей, поля договоров, legalType).
 //
 // Статусы и прежние перечисления — нетипизированные строковые константы (их
-// можно передавать в фильтры []string). Перечисления, добавленные в 1.4.0, —
-// строковые типы с константами.
+// можно передавать в фильтры []string). Перечисления, добавленные начиная с
+// 1.4.0, — строковые типы с константами.
 
 // LegalType — тип юридического лица.
 const (
@@ -184,6 +184,7 @@ const (
 	GroupFormatHTMLPremium        GroupFormat = "htmlPremium"
 	GroupFormatHTML               GroupFormat = "html"
 	GroupFormatVideo              GroupFormat = "video"
+	GroupFormatMediaNative        GroupFormat = "mediaNative"
 )
 
 // AudienceType — тип аудитории группы.
@@ -193,6 +194,56 @@ const (
 	AudienceTypeBasic         AudienceType = "basic"
 	AudienceTypeReady         AudienceType = "ready"
 	AudienceTypeAutotargeting AudienceType = "autotargeting"
+)
+
+// CampaignStrategy — стратегия кампании (Campaign.CampaignStrategy).
+// Неизвестное значение API сохраняется строкой.
+type CampaignStrategy string
+
+const (
+	// CampaignStrategyMaxClicks — «Максимум кликов».
+	CampaignStrategyMaxClicks CampaignStrategy = "maxClicks"
+	// CampaignStrategyMaxConversion — «Максимум конверсий».
+	CampaignStrategyMaxConversion CampaignStrategy = "maxConversion"
+	// CampaignStrategyMaxImpressions — «Максимум показов».
+	CampaignStrategyMaxImpressions CampaignStrategy = "maxImpressions"
+	// CampaignStrategyMaxReach — стратегия maxReach.
+	CampaignStrategyMaxReach CampaignStrategy = "maxReach"
+)
+
+// LandingTargetType — тип цели посадочной страницы (Landing.TargetType). В API
+// это строка без перечисления: известные значения — константы ниже, новое
+// значение сохраняется как есть.
+type LandingTargetType string
+
+const (
+	LandingTargetTypeExternal      LandingTargetType = "external"
+	LandingTargetTypeItem          LandingTargetType = "item"
+	LandingTargetTypeUserProfile   LandingTargetType = "user_profile"
+	LandingTargetTypeBrandsProfile LandingTargetType = "brands_profile"
+	LandingTargetTypeBrandspace    LandingTargetType = "brandspace"
+)
+
+// GroupBiddingMode — режим ставки группы (GroupBidding.Mode).
+// Неизвестное значение API сохраняется строкой.
+type GroupBiddingMode string
+
+const (
+	// GroupBiddingModeManual — ручная ставка.
+	GroupBiddingModeManual GroupBiddingMode = "manual"
+	// GroupBiddingModeAutoBid — автоматическая ставка.
+	GroupBiddingModeAutoBid GroupBiddingMode = "autoBid"
+)
+
+// GroupAutoBidMode — режим автоставки группы (GroupBidding.AutoBidMode).
+// Неизвестное значение API сохраняется строкой.
+type GroupAutoBidMode string
+
+const (
+	// GroupAutoBidModeMinBid — минимальная ставка; GroupBidding.Price не возвращается.
+	GroupAutoBidModeMinBid GroupAutoBidMode = "minBid"
+	// GroupAutoBidModeMaxBid — автоставка с верхней границей GroupBidding.Price.
+	GroupAutoBidModeMaxBid GroupAutoBidMode = "maxBid"
 )
 
 // Pace — темп открутки бюджета группы (в swagger — Paces).

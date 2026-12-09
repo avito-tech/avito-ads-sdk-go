@@ -99,7 +99,16 @@ func (t *transport) fetchToken(ctx context.Context) (accessToken, error) {
 // do выполняет запрос к API и разбирает ответ в out (если out != nil).
 // Возвращает остаток лимита из заголовка Api-Point-Balance (или -1, если нет).
 func (t *transport) do(ctx context.Context, method, path string, body any, out any) (int, error) {
+	return t.doQuery(ctx, method, path, nil, body, out)
+}
+
+// doQuery — do с query-параметрами. Пустой query не добавляется к адресу.
+// Значения массива передаются повтором параметра: campaignIDs=1&campaignIDs=2.
+func (t *transport) doQuery(ctx context.Context, method, path string, query url.Values, body any, out any) (int, error) {
 	fullURL := t.cfg.baseURI() + strings.TrimPrefix(path, "/")
+	if len(query) > 0 {
+		fullURL += "?" + query.Encode()
+	}
 
 	var payload []byte
 	if body != nil {

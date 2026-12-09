@@ -149,7 +149,8 @@ func (c *CreativesFilter) TimeFrame(r DateRange) *CreativesFilter {
 // Map возвращает словарь фильтра.
 func (c *CreativesFilter) Map() map[string]any { return c.f.Map() }
 
-// AdvertisersFilter — типобезопасный билдер фильтра рекламодателей.
+// AdvertisersFilter — типобезопасный билдер фильтра рекламодателей. Подходит и
+// как фильтр стороны договора: ContractsFilter.ClientsBy и ContractorsBy.
 type AdvertisersFilter struct{ f *Filter }
 
 // NewAdvertisersFilter создаёт фильтр рекламодателей.
@@ -173,11 +174,44 @@ func NewContractsFilter() *ContractsFilter { return &ContractsFilter{f: NewFilte
 
 func (c *ContractsFilter) IDs(ids []int64) *ContractsFilter    { c.f.Set("ids", ids); return c }
 func (c *ContractsFilter) Numbers(n []string) *ContractsFilter { c.f.Set("numbers", n); return c }
-func (c *ContractsFilter) Contractors(ids []int64) *ContractsFilter {
-	c.f.Set("contractors", ids)
+
+// Clients фильтрует договоры по ID клиентов (рекламодателей): в запрос уходит
+// "clients": {"ids": [...]}. Отбор также по ИНН и ролям — ClientsBy.
+func (c *ContractsFilter) Clients(ids []int64) *ContractsFilter {
+	c.f.Set("clients", map[string]any{"ids": ids})
 	return c
 }
-func (c *ContractsFilter) Clients(ids []int64) *ContractsFilter { c.f.Set("clients", ids); return c }
+
+// Contractors фильтрует договоры по ID исполнителей: в запрос уходит
+// "contractors": {"ids": [...]}. Отбор также по ИНН и ролям — ContractorsBy.
+func (c *ContractsFilter) Contractors(ids []int64) *ContractsFilter {
+	c.f.Set("contractors", map[string]any{"ids": ids})
+	return c
+}
+
+// ClientsBy фильтрует договоры по клиентам с полным фильтром стороны договора
+// (ID, ИНН, роли — как у фильтра рекламодателей). nil снимает отбор по клиентам.
+func (c *ContractsFilter) ClientsBy(f *AdvertisersFilter) *ContractsFilter {
+	c.setParty("clients", f)
+	return c
+}
+
+// ContractorsBy фильтрует договоры по исполнителям с полным фильтром стороны
+// договора (ID, ИНН, роли — как у фильтра рекламодателей). nil снимает отбор по
+// исполнителям.
+func (c *ContractsFilter) ContractorsBy(f *AdvertisersFilter) *ContractsFilter {
+	c.setParty("contractors", f)
+	return c
+}
+
+// setParty задаёт фильтр стороны договора (ContractPartyFilter в swagger).
+func (c *ContractsFilter) setParty(key string, f *AdvertisersFilter) {
+	if f == nil {
+		delete(c.f.data, key)
+		return
+	}
+	c.f.Set(key, f.Map())
+}
 
 // Map возвращает словарь фильтра.
 func (c *ContractsFilter) Map() map[string]any { return c.f.Map() }

@@ -1,7 +1,7 @@
 package avito
 
-// Тесты синхронизации со swagger 1.4.0: новые поля, nullable-бюджет, политика
-// неизвестных значений enum, 409, 207, User-Agent и версия.
+// Тесты синхронизации со swagger (1.4.0 и новее): новые поля, nullable-бюджет,
+// политика неизвестных значений enum, 409, 207, User-Agent, версия, дерево аккаунта.
 
 import (
 	"context"
@@ -512,5 +512,305 @@ func TestStatisticsIDsLimit(t *testing.T) {
 				t.Errorf("%s: %d ID — ожидалась ErrValidation, получено %v", name, n, err)
 			}
 		}
+	}
+}
+
+// --- swagger 1.6.0–1.7.1: стратегия, цели и посадочная кампании, ставка группы,
+// посадочная и ККТУ креатива, дерево аккаунта ---
+
+func TestCampaignStrategyGoalsLanding(t *testing.T) {
+	ts := newTestServer()
+	defer ts.close()
+	ts.on("POST", "/token", tokenHandler("t"))
+	ts.on("POST", acct+"/campaigns", jsonHandler(200, `{"total":3,"campaigns":[
+		{"id":1,"statusReasons":[],"topStatusReason":"","campaignStrategy":"maxConversion",
+			"goals":{"clickIn":["contacts","subscriptions"],"clickOut":[42,43]},
+			"landing":{"id":7,"accountId":123456789,"link":"https://example.ru/?utm=1","status":"active",
+				"targetType":"external","counterId":99,"resolvedUrl":"https://example.ru/"}},
+		{"id":2,"statusReasons":[],"topStatusReason":"","campaignStrategy":"brandNewStrategy",
+			"goals":null,"landing":null},
+		{"id":3,"statusReasons":[],"topStatusReason":""}
+	]}`, nil))
+	c := newTestClient(t, ts)
+	page, err := c.Campaigns.List(context.Background(), ListRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	c1 := page.Items[0]
+	if c1.CampaignStrategy != CampaignStrategyMaxConversion || c1.Goals == nil ||
+		len(c1.Goals.ClickIn) != 2 || c1.Goals.ClickIn[0] != "contacts" ||
+		len(c1.Goals.ClickOut) != 2 || c1.Goals.ClickOut[1] != 43 {
+		t.Fatalf("campaign 1 = %+v, goals = %+v", c1, c1.Goals)
+	}
+	l := c1.Landing
+	if l == nil || l.ID != 7 || l.AccountID != 123456789 || l.Link != "https://example.ru/?utm=1" ||
+		l.Status != "active" || l.TargetType != LandingTargetTypeExternal || l.CounterID == nil ||
+		*l.CounterID != 99 || l.ResolvedURL != "https://example.ru/" || l.InheritsParentLanding {
+		t.Fatalf("landing = %+v", l)
+	}
+	c2 := page.Items[1]
+	if c2.CampaignStrategy != "brandNewStrategy" || c2.Goals != nil || c2.Landing != nil {
+		t.Errorf("неизвестная стратегия сохраняется, null — nil: %+v", c2)
+	}
+	c3 := page.Items[2]
+	if c3.CampaignStrategy != "" || c3.Goals != nil || c3.Landing != nil {
+		t.Errorf("отсутствующие поля — пустые значения: %+v", c3)
+	}
+}
+
+func TestGroupBiddingAndMediaNative(t *testing.T) {
+	ts := newTestServer()
+	defer ts.close()
+	ts.on("POST", "/token", tokenHandler("t"))
+	ts.on("POST", acct+"/groups", jsonHandler(200, `{"total":4,"groups":[
+		{"id":1,"format":"mediaNative","bidding":{"mode":"manual","price":25.5}},
+		{"id":2,"bidding":{"mode":"autoBid","autoBidMode":"maxBid","price":0}},
+		{"id":3,"bidding":{"mode":"autoBid","autoBidMode":"minBid"}},
+		{"id":4,"bidding":{"mode":"brandNewMode","autoBidMode":"brandNewAuto","price":null}}
+	]}`, nil))
+	c := newTestClient(t, ts)
+	page, err := c.Groups.List(context.Background(), ListRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	g := page.Items
+	if g[0].Format != GroupFormatMediaNative || g[0].Bidding == nil ||
+		g[0].Bidding.Mode != GroupBiddingModeManual || g[0].Bidding.AutoBidMode != "" ||
+		g[0].Bidding.Price == nil || *g[0].Bidding.Price != 25.5 {
+		t.Fatalf("group 1 = %+v, bidding = %+v", g[0], g[0].Bidding)
+	}
+	if b := g[1].Bidding; b == nil || b.Mode != GroupBiddingModeAutoBid || b.AutoBidMode != GroupAutoBidModeMaxBid ||
+		b.Price == nil || *b.Price != 0 {
+		t.Errorf("price 0 — известный ноль, не nil: %+v", b)
+	}
+	if b := g[2].Bidding; b == nil || b.AutoBidMode != GroupAutoBidModeMinBid || b.Price != nil {
+		t.Errorf("для minBid price отсутствует — nil: %+v", b)
+	}
+	if b := g[3].Bidding; b == nil || b.Mode != "brandNewMode" || b.AutoBidMode != "brandNewAuto" || b.Price != nil {
+		t.Errorf("неизвестные режимы сохраняются: %+v", b)
+	}
+}
+
+func TestCreativeLandingAndKKTUFieldValues(t *testing.T) {
+	ts := newTestServer()
+	defer ts.close()
+	ts.on("POST", "/token", tokenHandler("t"))
+	ts.on("POST", acct+"/creatives", jsonHandler(200, `{"total":2,"creatives":[
+		{"id":1,"link":"https://example.ru/","originUrl":"https://old.example.ru/",
+			"kktuFields":[{"key":"inn","value":"7712345678"}],
+			"kktuFieldValues":{"inn":"7712345678","docs":"a.pdf,b.pdf","empty":""},
+			"landing":{"id":8,"accountId":1,"link":"https://www.avito.ru/brands/x","status":"active",
+				"targetType":"brands_profile","counterId":null,"resolvedUrl":null,"inheritsParentLanding":true}},
+		{"id":2,"kktuFieldValues":null,"landing":null}
+	]}`, nil))
+	c := newTestClient(t, ts)
+	page, err := c.Creatives.List(context.Background(), ListRequest{})
+	if err != nil {
+		t.Fatal(err)
+	}
+	cr := page.Items[0]
+	if cr.Link != "https://example.ru/" || cr.OriginURL != "https://old.example.ru/" {
+		t.Errorf("link/originUrl = %q / %q", cr.Link, cr.OriginURL)
+	}
+	v := cr.KKTUFieldValues
+	if len(v) != 3 || v["inn"] != "7712345678" || v["docs"] != "a.pdf,b.pdf" {
+		t.Errorf("kktuFieldValues = %v", v)
+	}
+	if empty, ok := v["empty"]; !ok || empty != "" {
+		t.Errorf("пустая строка должна сохраняться: %v", v)
+	}
+	if len(cr.KKTUFields) != 1 {
+		t.Errorf("kktuFields сохраняется: %+v", cr.KKTUFields)
+	}
+	l := cr.Landing
+	if l == nil || l.TargetType != LandingTargetTypeBrandsProfile || l.CounterID != nil ||
+		l.ResolvedURL != "" || !l.InheritsParentLanding {
+		t.Fatalf("landing = %+v", l)
+	}
+	if page.Items[1].KKTUFieldValues != nil || page.Items[1].Landing != nil {
+		t.Errorf("null — nil: %+v", page.Items[1])
+	}
+}
+
+const entityTreeBody = `{"campaigns":[
+	{"id":75,"name":"Кампания","groups":[
+		{"id":1,"name":"Группа 1","creatives":[{"id":10,"name":"Креатив"}]},
+		{"id":2,"name":"Группа без креативов"}
+	]},
+	{"id":76,"name":"Кампания без групп"}
+]}`
+
+func TestGetEntityTreeWithoutIDs(t *testing.T) {
+	ts := newTestServer()
+	defer ts.close()
+	ts.on("POST", "/token", tokenHandler("t"))
+	ts.on("GET", acct+"/entity-tree", jsonHandler(200, entityTreeBody, map[string]string{"Api-Point-Balance": "99"}))
+	c := newTestClient(t, ts)
+	ctx := context.Background()
+
+	tree, err := c.Account.GetEntityTree(ctx)
+	if err != nil {
+		t.Fatal(err)
+	}
+	if r := ts.requests[len(ts.requests)-1]; r.Method != "GET" || r.Query != "" || r.Body != "" {
+		t.Errorf("без ID параметр не передаётся: %+v", r)
+	}
+	if len(tree.Campaigns) != 2 || tree.Campaigns[0].ID != 75 || tree.Campaigns[0].Name != "Кампания" {
+		t.Fatalf("tree = %+v", tree)
+	}
+	g := tree.Campaigns[0].Groups
+	if len(g) != 2 || g[0].Creatives[0].ID != 10 || g[0].Creatives[0].Name != "Креатив" {
+		t.Fatalf("groups = %+v", g)
+	}
+	if g[1].Creatives == nil || len(g[1].Creatives) != 0 {
+		t.Errorf("отсутствующие creatives — пустой список: %#v", g[1].Creatives)
+	}
+	if tree.Campaigns[1].Groups == nil || len(tree.Campaigns[1].Groups) != 0 {
+		t.Errorf("отсутствующие groups — пустой список: %#v", tree.Campaigns[1].Groups)
+	}
+
+	// Пустой список равен вызову без ID: параметр не передаётся.
+	if _, err := c.Account.GetEntityTree(ctx, []int64{}...); err != nil {
+		t.Fatal(err)
+	}
+	if r := ts.requests[len(ts.requests)-1]; r.Query != "" {
+		t.Errorf("пустой список не передаётся: query = %q", r.Query)
+	}
+	var ids []int64
+	if _, err := c.Account.GetEntityTree(ctx, ids...); err != nil {
+		t.Fatal(err)
+	}
+	if r := ts.requests[len(ts.requests)-1]; r.Query != "" {
+		t.Errorf("nil-список не передаётся: query = %q", r.Query)
+	}
+}
+
+func TestGetEntityTreeWithIDs(t *testing.T) {
+	ts := newTestServer()
+	defer ts.close()
+	ts.on("POST", "/token", tokenHandler("t"))
+	ts.on("GET", acct+"/entity-tree", jsonHandler(200, `{"campaigns":[{"id":75,"name":"К"}]}`, nil))
+	c := newTestClient(t, ts)
+	ctx := context.Background()
+
+	if _, err := c.Account.GetEntityTree(ctx, 75); err != nil {
+		t.Fatal(err)
+	}
+	if q := ts.requests[len(ts.requests)-1].Query; q != "campaignIDs=75" {
+		t.Errorf("query = %q", q)
+	}
+	// Повтор параметра, порядок и дубли сохраняются, ID не проверяются.
+	if _, err := c.Account.GetEntityTree(ctx, 75, 320776296, 75, 0); err != nil {
+		t.Fatal(err)
+	}
+	want := "campaignIDs=75&campaignIDs=320776296&campaignIDs=75&campaignIDs=0"
+	if q := ts.requests[len(ts.requests)-1].Query; q != want {
+		t.Errorf("query = %q, want %q", q, want)
+	}
+}
+
+func TestGetEntityTreeEmptyAndErrors(t *testing.T) {
+	ts := newTestServer()
+	defer ts.close()
+	ts.on("POST", "/token", tokenHandler("t"))
+	ts.enqueue("GET", acct+"/entity-tree", jsonHandler(200, `{"campaigns":[]}`, nil))
+	ts.enqueue("GET", acct+"/entity-tree", jsonHandler(200, `{}`, nil))
+	ts.enqueue("GET", acct+"/entity-tree", jsonHandler(403, `{"code":"403","message":"forbidden"}`, nil))
+	c := newTestClient(t, ts)
+	ctx := context.Background()
+	for i := 0; i < 2; i++ {
+		tree, err := c.Account.GetEntityTree(ctx)
+		if err != nil {
+			t.Fatal(err)
+		}
+		if tree.Campaigns == nil || len(tree.Campaigns) != 0 {
+			t.Errorf("пустое дерево — пустой список: %#v", tree.Campaigns)
+		}
+	}
+	if _, err := c.Account.GetEntityTree(ctx); !IsAccessDenied(err) {
+		t.Errorf("ожидалась 403, получено %v", err)
+	}
+}
+
+func TestContractBuilderFlagsOptional(t *testing.T) {
+	service, err := ServiceContract().Advertiser(1).CounterpartyType(CounterpartyDirectWithAdvertiser).
+		Subject(ContractSubjectDistribution).Date("2026-12-01").Number("A-1").
+		Intermediary(map[string]any{"inn": "1"}).Build()
+	if err != nil {
+		t.Fatalf("service без флагов валиден: %v", err)
+	}
+	intermediary, err := IntermediaryContract().Advertiser(1).CounterpartyType(CounterpartyDirectWithAdvertiser).
+		Subject(ContractSubjectMediation).Object(ContractActionCommercial).Date("2026-12-01").Number("N-1").
+		Intermediary(map[string]any{"inn": "1"}).Build()
+	if err != nil {
+		t.Fatalf("intermediary без флагов валиден: %v", err)
+	}
+	for name, body := range map[string]map[string]any{"service": service, "intermediary": intermediary} {
+		for _, k := range []string{"isReportingRequired", "isFundsAllocationToPrincipal"} {
+			if _, ok := body[k]; ok {
+				t.Errorf("%s: не заданный %s не должен попадать в тело: %v", name, k, body)
+			}
+		}
+	}
+
+	explicit, err := IntermediaryContract().Advertiser(1).CounterpartyType(CounterpartyDirectWithAdvertiser).
+		Subject(ContractSubjectMediation).Object(ContractActionCommercial).Date("2026-12-01").Number("N-1").
+		ReportingRequired(false).FundsAllocationToPrincipal(true).
+		Intermediary(map[string]any{"inn": "1"}).Build()
+	if err != nil {
+		t.Fatal(err)
+	}
+	if v, ok := explicit["isReportingRequired"]; !ok || v != false {
+		t.Errorf("явный false передаётся как есть: %v", explicit)
+	}
+	if v, ok := explicit["isFundsAllocationToPrincipal"]; !ok || v != true {
+		t.Errorf("явный true передаётся как есть: %v", explicit)
+	}
+}
+
+func TestContractsFilterPartyShape(t *testing.T) {
+	ts := newTestServer()
+	defer ts.close()
+	ts.on("POST", "/token", tokenHandler("t"))
+	ts.on("POST", acct+"/contracts", jsonHandler(200, `{"total":0,"contracts":[]}`, nil))
+	c := newTestClient(t, ts)
+	ctx := context.Background()
+
+	short := NewContractsFilter().Clients([]int64{11, 12}).Contractors([]int64{21})
+	if _, err := c.Contracts.List(ctx, ListRequest{Filter: short.Map()}); err != nil {
+		t.Fatal(err)
+	}
+	var sent struct {
+		Filter map[string]json.RawMessage `json:"filter"`
+	}
+	if err := json.Unmarshal([]byte(ts.requests[len(ts.requests)-1].Body), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(sent.Filter["clients"]); got != `{"ids":[11,12]}` {
+		t.Errorf("clients = %s, ожидался объект {\"ids\":[...]}", got)
+	}
+	if got := string(sent.Filter["contractors"]); got != `{"ids":[21]}` {
+		t.Errorf("contractors = %s", got)
+	}
+
+	full := NewContractsFilter().
+		ClientsBy(NewAdvertisersFilter().INNs([]string{"7712345678"}).Roles([]string{LegalRoleAdvertiser})).
+		ContractorsBy(NewAdvertisersFilter().IDs([]int64{21}).Roles([]string{LegalRoleAgency}))
+	if _, err := c.Contracts.List(ctx, ListRequest{Filter: full.Map()}); err != nil {
+		t.Fatal(err)
+	}
+	if err := json.Unmarshal([]byte(ts.requests[len(ts.requests)-1].Body), &sent); err != nil {
+		t.Fatal(err)
+	}
+	if got := string(sent.Filter["clients"]); got != `{"inns":["7712345678"],"roles":["rd"]}` {
+		t.Errorf("clients = %s", got)
+	}
+	if got := string(sent.Filter["contractors"]); got != `{"ids":[21],"roles":["ra"]}` {
+		t.Errorf("contractors = %s", got)
+	}
+
+	cleared := NewContractsFilter().Clients([]int64{1}).ClientsBy(nil)
+	if _, ok := cleared.Map()["clients"]; ok {
+		t.Errorf("ClientsBy(nil) снимает отбор: %v", cleared.Map())
 	}
 }

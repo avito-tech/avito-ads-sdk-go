@@ -15,13 +15,13 @@ type Account struct {
 
 // Balance — баланс аккаунта: целые рубли и точные суммы в копейках.
 type Balance struct {
-	// Balance — баланс в рублях (целая часть).
+	// Balance — баланс в целых рублях, без копеек. Точная сумма — BalanceKopeks.
 	Balance int64 `json:"balance"`
-	// BalanceKopeks — баланс в копейках.
+	// BalanceKopeks — баланс в копейках (полная сумма).
 	BalanceKopeks int64 `json:"balanceKopeks"`
-	// BonusBalance — бонусы в рублях (целая часть).
+	// BonusBalance — бонусы в целых рублях, без копеек. Точная сумма — BonusBalanceKopeks.
 	BonusBalance int64 `json:"bonusBalance"`
-	// BonusBalanceKopeks — бонусы в копейках.
+	// BonusBalanceKopeks — бонусы в копейках (полная сумма).
 	BonusBalanceKopeks int64 `json:"bonusBalanceKopeks"`
 }
 
@@ -96,6 +96,43 @@ type Campaign struct {
 	PerformanceAdditionalAgreementID *int64 `json:"performanceAdditionalAgreementID"`
 	CreatedAt                        string `json:"createdAt"`
 	UpdatedAt                        string `json:"updatedAt"`
+	// CampaignStrategy — стратегия кампании (константы CampaignStrategy*).
+	// Неизвестное SDK значение сохраняется как есть; пусто, если API не вернул.
+	CampaignStrategy CampaignStrategy `json:"campaignStrategy"`
+	// Goals — сохранённые цели кампании; nil, если цели не заданы.
+	Goals *CampaignGoals `json:"goals"`
+	// Landing — посадочная страница кампании; nil, если её нет.
+	Landing *Landing `json:"landing"`
+}
+
+// CampaignGoals — сохранённые цели кампании.
+type CampaignGoals struct {
+	// ClickIn — типы целевых действий на Авито (строки, как в API).
+	ClickIn []string `json:"clickIn"`
+	// ClickOut — ID целей счётчика на сайте.
+	ClickOut []int64 `json:"clickOut"`
+}
+
+// Landing — посадочная страница кампании или креатива.
+type Landing struct {
+	// ID — ID посадочной страницы.
+	ID int64 `json:"id"`
+	// AccountID — ID аккаунта, которому принадлежит страница.
+	AccountID int64 `json:"accountId"`
+	// Link — готовая актуальная ссылка для перехода на посадочную страницу.
+	Link string `json:"link"`
+	// Status — статус посадочной страницы (строка, как в API).
+	Status string `json:"status"`
+	// TargetType — тип цели посадочной страницы (константы LandingTargetType*).
+	// Неизвестное SDK значение сохраняется как есть.
+	TargetType LandingTargetType `json:"targetType"`
+	// CounterID — ID счётчика; nil, если не задан.
+	CounterID *int64 `json:"counterId"`
+	// ResolvedURL — итоговый адрес страницы; пусто, если API его не вернул.
+	ResolvedURL string `json:"resolvedUrl"`
+	// InheritsParentLanding — страница креатива наследует страницу кампании.
+	// При false API может не возвращать поле.
+	InheritsParentLanding bool `json:"inheritsParentLanding"`
 }
 
 // Group — группа объявлений.
@@ -126,11 +163,13 @@ type Group struct {
 	// PriceKopeks — ставка в копейках с НДС.
 	PriceKopeks  int64             `json:"priceKopeks"`
 	PriceControl GroupPriceControl `json:"priceControl"`
-	Pace         Pace              `json:"pace"`
-	PaymentModel string            `json:"paymentModel"`
-	CampaignType string            `json:"campaignType"`
-	Format       GroupFormat       `json:"format"`
-	AudienceType AudienceType      `json:"audienceType"`
+	// Bidding — сохранённая настройка ставки группы; nil, если API её не вернул.
+	Bidding      *GroupBidding `json:"bidding"`
+	Pace         Pace          `json:"pace"`
+	PaymentModel string        `json:"paymentModel"`
+	CampaignType string        `json:"campaignType"`
+	Format       GroupFormat   `json:"format"`
+	AudienceType AudienceType  `json:"audienceType"`
 	// FrequencyRules — правила частотного ограничения показов.
 	FrequencyRules []FrequencyRule `json:"frequencyRules"`
 	// FrequencyCount — частота показов первого правила.
@@ -168,6 +207,20 @@ type Group struct {
 	UpdatedAt    string `json:"updatedAt"`
 }
 
+// GroupBidding — настройка ставки группы.
+type GroupBidding struct {
+	// Mode — режим ставки: manual или autoBid (константы GroupBiddingMode*).
+	// Неизвестное SDK значение сохраняется как есть.
+	Mode GroupBiddingMode `json:"mode"`
+	// AutoBidMode — режим автоставки при Mode == autoBid: minBid или maxBid
+	// (константы GroupAutoBidMode*); пусто, если не задан.
+	AutoBidMode GroupAutoBidMode `json:"autoBidMode"`
+	// Price — сохранённая ставка или верхняя граница автоставки в рублях с НДС,
+	// с копейками (например, 25.5). nil — значения нет (для minBid не
+	// возвращается); 0 — значение известно и равно нулю.
+	Price *float64 `json:"price"`
+}
+
 // FrequencyRule — правило частотного ограничения: не более Count показов за Period.
 type FrequencyRule struct {
 	Count  int64           `json:"count"`
@@ -193,8 +246,12 @@ type Creative struct {
 	Title       string `json:"title"`
 	Description string `json:"description"`
 	ButtonText  string `json:"buttonText"`
-	Link        string `json:"link"`
+	// Link — целевая ссылка креатива.
+	Link string `json:"link"`
 	// OriginURL — оригинальная ссылка для аналитики.
+	//
+	// Deprecated: устарело в API с версии 1.6.0, ссылка креатива — в Link.
+	// Поле сохранено для совместимости.
 	OriginURL string `json:"originUrl"`
 	// PreviewURL — ссылка на предпросмотр креатива.
 	PreviewURL string `json:"previewUrl"`
@@ -218,6 +275,13 @@ type Creative struct {
 	CampaignType    string `json:"campaignType"`
 	// KKTUFields — заполненные поля динамической формы ККТУ.
 	KKTUFields []KKTUFieldValue `json:"kktuFields"`
+	// KKTUFieldValues — сохранённые значения полей ККТУ: ключ — ID поля,
+	// значение — строка (пустые строки и CSV документов сохраняются). Без
+	// сформированной юридической информации и полей типа info. nil, если API
+	// не вернул поле. Прежнее представление — KKTUFields.
+	KKTUFieldValues map[string]string `json:"kktuFieldValues"`
+	// Landing — посадочная страница креатива; nil, если её нет.
+	Landing *Landing `json:"landing"`
 	// LegalInfo — юридическая информация креатива.
 	//
 	// Deprecated: устарело в API с версии 1.2.0, данные ККТУ — в KKTUFields.
@@ -368,4 +432,50 @@ type CampaignStatisticResult struct {
 	Campaign  CampaignStatistic `json:"campaign"`
 	Groups    []EntityStatistic `json:"groups"`
 	Creatives []EntityStatistic `json:"creatives"`
+}
+
+// EntityTree — дерево кампаний, групп и креативов аккаунта (Account.GetEntityTree).
+// Списки Campaigns, Groups и Creatives не бывают nil: если сущностей нет —
+// пустой список.
+type EntityTree struct {
+	Campaigns []CampaignTreeNode `json:"campaigns"`
+}
+
+// CampaignTreeNode — кампания в дереве с вложенными группами.
+type CampaignTreeNode struct {
+	ID     int64           `json:"id"`
+	Name   string          `json:"name"`
+	Groups []GroupTreeNode `json:"groups"`
+}
+
+// GroupTreeNode — группа в дереве с вложенными креативами.
+type GroupTreeNode struct {
+	ID        int64              `json:"id"`
+	Name      string             `json:"name"`
+	Creatives []CreativeTreeNode `json:"creatives"`
+}
+
+// CreativeTreeNode — креатив в дереве.
+type CreativeTreeNode struct {
+	ID   int64  `json:"id"`
+	Name string `json:"name"`
+}
+
+// normalize заменяет отсутствующие списки пустыми: API может не вернуть
+// groups и creatives.
+func (t *EntityTree) normalize() {
+	if t.Campaigns == nil {
+		t.Campaigns = []CampaignTreeNode{}
+	}
+	for i := range t.Campaigns {
+		c := &t.Campaigns[i]
+		if c.Groups == nil {
+			c.Groups = []GroupTreeNode{}
+		}
+		for j := range c.Groups {
+			if c.Groups[j].Creatives == nil {
+				c.Groups[j].Creatives = []CreativeTreeNode{}
+			}
+		}
+	}
 }

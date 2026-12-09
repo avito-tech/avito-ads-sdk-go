@@ -7,12 +7,16 @@ type ChildAccountService struct{ baseService }
 
 // List возвращает список дочерних аккаунтов.
 //
+// Право ключа: account.read.
+//
 // GET v1/account/{accountID}/children
 func (s *ChildAccountService) List(ctx context.Context) ([]ChildAccount, error) {
 	return s.listChildren(ctx, s.accountPath("children"))
 }
 
 // ListWithBalances возвращает список дочерних аккаунтов с балансами.
+//
+// Права ключа: account.read и billing.read — нужны оба.
 //
 // GET v1/account/{accountID}/children-with-balances
 func (s *ChildAccountService) ListWithBalances(ctx context.Context) ([]ChildAccount, error) {
@@ -29,7 +33,14 @@ func (s *ChildAccountService) listChildren(ctx context.Context, path string) ([]
 	return out.Children, nil
 }
 
-// CreateNonpayerChild создаёт дочерний аккаунт-непокупатель.
+// CreateNonpayerChild создаёт дочерний аккаунт-непокупатель на том же договоре.
+//
+// shortName — краткое название, до 63 символов. selfAdvertisingEnabled
+// разрешает рекламировать родительский аккаунт; в API поле необязательно и по
+// умолчанию true, SDK всегда передаёт значение явно. В ответе — accountID и пара
+// ключей дочернего аккаунта (в песочнице токен по ним получить нельзя).
+//
+// Право ключа: account.write.
 //
 // POST v1/account/{accountID}/create-nonpayer-child-account
 func (s *ChildAccountService) CreateNonpayerChild(ctx context.Context, shortName string, selfAdvertisingEnabled bool) (*CreatedChildAccount, error) {
@@ -46,6 +57,8 @@ func (s *ChildAccountService) CreateNonpayerChild(ctx context.Context, shortName
 
 // TransferFunds переводит денежные средства на другой аккаунт (сумма >= 1).
 //
+// Право ключа: billing.write.
+//
 // POST v1/account/{accountID}/funds-transfer
 func (s *ChildAccountService) TransferFunds(ctx context.Context, accountIDTo, amount int64) error {
 	if amount < 1 {
@@ -57,6 +70,8 @@ func (s *ChildAccountService) TransferFunds(ctx context.Context, accountIDTo, am
 }
 
 // TransferBonus переводит бонусы на другой аккаунт (сумма >= 1).
+//
+// Право ключа: billing.write.
 //
 // POST v1/account/{accountID}/bonus-transfer
 func (s *ChildAccountService) TransferBonus(ctx context.Context, accountIDTo, amount int64) error {

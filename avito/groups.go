@@ -12,12 +12,14 @@ type GroupService struct{ baseService }
 
 // List возвращает страницу групп.
 //
+// Право ключа: campaign.read.
+//
 // POST v1/account/{accountID}/groups
 func (s *GroupService) List(ctx context.Context, req ListRequest) (PaginatedResult[Group], error) {
 	return listResource[Group](ctx, s.tr, s.accountPath("groups"), "groups", req)
 }
 
-// Iterate перебирает все группы по всем страницам.
+// Iterate перебирает все группы по всем страницам. Право ключа: campaign.read.
 func (s *GroupService) Iterate(ctx context.Context, req ListRequest, yield func(Group) bool) error {
 	return iterateAll(ctx, req, func(ctx context.Context, r ListRequest) (PaginatedResult[Group], error) {
 		return s.List(ctx, r)
@@ -28,6 +30,8 @@ func (s *GroupService) Iterate(ctx context.Context, req ListRequest, yield func(
 //
 // Если изменение нельзя применить в текущем состоянии группы, API отвечает
 // 409: проверяйте через IsConflict(err).
+//
+// Право ключа: campaign.write.
 //
 // POST v1/account/{accountID}/group/{groupID}/change-budget
 func (s *GroupService) ChangeBudget(ctx context.Context, groupID, budget int64) error {
@@ -43,6 +47,8 @@ func (s *GroupService) ChangeBudget(ctx context.Context, groupID, budget int64) 
 //
 // Если изменение нельзя применить в текущем состоянии группы, API отвечает
 // 409: проверяйте через IsConflict(err).
+//
+// Право ключа: campaign.write.
 //
 // POST v1/account/{accountID}/group/{groupID}/change-price
 func (s *GroupService) ChangePrice(ctx context.Context, groupID, price int64) error {

@@ -33,6 +33,8 @@ type StatisticsService struct{ baseService }
 // Campaign возвращает статистику по кампании со сводками по группам и креативам.
 // Опция WithConversions добавляет конверсии кампании и групп.
 //
+// Право ключа: stats.read.
+//
 // POST v1/account/{accountID}/campaigns/{campaignID}/stats
 func (s *StatisticsService) Campaign(ctx context.Context, campaignID int64, dateFrom, dateTo string, opts ...StatisticsOption) (*CampaignStatisticResult, error) {
 	if err := assertPeriod(dateFrom, dateTo); err != nil {
@@ -50,6 +52,8 @@ func (s *StatisticsService) Campaign(ctx context.Context, campaignID int64, date
 
 // Groups возвращает статистику по группам кампании (от 1 до 5000 ID).
 // Опция WithConversions добавляет конверсии групп.
+//
+// Право ключа: stats.read.
 //
 // POST v1/account/{accountID}/campaigns/{campaignID}/groups/stats
 func (s *StatisticsService) Groups(ctx context.Context, campaignID int64, dateFrom, dateTo string, groupIDs []int64, opts ...StatisticsOption) ([]EntityStatistic, error) {
@@ -72,6 +76,8 @@ func (s *StatisticsService) Groups(ctx context.Context, campaignID int64, dateFr
 }
 
 // Creatives возвращает статистику по креативам кампании (от 1 до 5000 ID).
+//
+// Право ключа: stats.read.
 //
 // POST v1/account/{accountID}/campaigns/{campaignID}/creatives/stats
 func (s *StatisticsService) Creatives(ctx context.Context, campaignID int64, dateFrom, dateTo string, creativeIDs []int64) ([]EntityStatistic, error) {

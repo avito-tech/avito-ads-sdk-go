@@ -9,6 +9,63 @@
 в [официальном changelog API Авито Рекламы](https://www.avito.ru/developers/api-catalog/ads/changelog), ссылки на его записи
 есть в каждом релизе начиная с 1.4.0.
 
+## [1.7.1] — 2026-12-09
+
+Синхронизация с публичным swagger 1.7.1 (включает изменения 1.6.0, 1.6.1 и 1.7.0).
+
+Изменения API:
+
+- [2026-12-08](https://www.avito.ru/developers/api-catalog/ads/changelog#info/2026-12-08) — swagger 1.7.1, `campaignIDs` в дереве аккаунта необязателен;
+- [2026-11-26](https://www.avito.ru/developers/api-catalog/ads/changelog#info/2026-11-26) — swagger 1.6.1, уточнения описаний;
+- [2026-11-25](https://www.avito.ru/developers/api-catalog/ads/changelog#info/2026-11-25) — swagger 1.6.0 и 1.7.0: стратегия, цели и посадочная в списках, дерево аккаунта, права ключа.
+
+### Added
+- `Account.GetEntityTree(ctx, campaignIDs ...int64) (*EntityTree, error)` — дерево кампаний,
+  групп и креативов аккаунта (`EntityTree` → `CampaignTreeNode` → `GroupTreeNode` →
+  `CreativeTreeNode`, у каждого `ID` и `Name`). Без ID — всё дерево аккаунта, с ID — только эти
+  кампании (параметр `campaignIDs` повторяется). Пустой список равен вызову без ID. Списки
+  `Campaigns`, `Groups`, `Creatives` не бывают nil. Право `public`.
+- `Campaign`: `CampaignStrategy` (тип `CampaignStrategy`: `maxClicks`, `maxConversion`,
+  `maxImpressions`, `maxReach`), `Goals *CampaignGoals` (`ClickIn []string` — типы действий на
+  Авито, `ClickOut []int64` — ID целей счётчика), `Landing *Landing`.
+- `Group.Bidding *GroupBidding`: `Mode` (тип `GroupBiddingMode`: `manual`, `autoBid`),
+  `AutoBidMode` (тип `GroupAutoBidMode`: `minBid`, `maxBid`), `Price *float64` — рубли с НДС с
+  копейками, nil для `minBid`.
+- `Creative`: `Landing *Landing`, `KKTUFieldValues map[string]string` (ID поля ККТУ → строка;
+  `KKTUFields` сохраняется).
+- Тип `Landing`: `ID`, `AccountID`, `Link` (готовая ссылка), `Status`, `TargetType` (тип
+  `LandingTargetType`, константы `external`, `item`, `user_profile`, `brands_profile`,
+  `brandspace`), `CounterID *int64`, `ResolvedURL`, `InheritsParentLanding`.
+- `GroupFormatMediaNative` (`mediaNative`).
+- Право ключа — в описании каждого метода; раздел README «Права ключа» (метод SDK → право);
+  `IsAccessDenied` описывает 403 как нехватку права ключа.
+
+Неизвестные значения новых перечислений сохраняются строкой, без ошибки.
+
+### Deprecated
+- `Creative.OriginURL` — устарело в API, ссылка креатива — `Creative.Link`. Поле работает.
+
+### Changed
+- Описания методов по swagger 1.6.1: `Balance.Balance` и `BonusBalance` — целые рубли без
+  копеек (точная сумма — `*Kopeks`); `shortName` дочернего аккаунта — до 63 символов, флаг
+  `isSelfAdvertisingEnabled` в API по умолчанию `true` (`CreateNonpayerChild` по-прежнему
+  передаёт его явно, сигнатура не меняется); форматы ИНН, КПП, ОГРН в `AdvertiserInput`;
+  тестовые сущности песочницы создаются асинхронно и могут появиться позже.
+- `ContractBuilder`: `ReportingRequired` и `FundsAllocationToPrincipal` необязательны для всех
+  типов договоров (в API по умолчанию `false`). Не заданный флаг в тело не попадает, явно
+  заданный (в том числе `false`) передаётся как есть. Раньше `Build` требовал
+  `isReportingRequired` для `service` и `intermediary` и `isFundsAllocationToPrincipal` для
+  `intermediary`.
+- Необязательные `limit`, `page`, `filter` в списках (swagger 1.6.1) поведение SDK не меняют:
+  SDK всегда передаёт `limit` и `page`.
+
+### Fixed
+- Фильтр договоров по клиентам и исполнителям приводил к 400: `ContractsFilter.Clients(ids)` и
+  `Contractors(ids)` отправляли массив вместо объекта стороны договора. Теперь уходит
+  `{"ids": [...]}`, сигнатуры прежние. Для отбора также по ИНН и ролям — новые
+  `ClientsBy(*AdvertisersFilter)` и `ContractorsBy(*AdvertisersFilter)` (схема
+  `ContractPartyFilter`).
+
 ## [1.5.1] — 2026-11-25
 
 Синхронизация с публичным swagger 1.5.1 (включает изменения 1.5.0).

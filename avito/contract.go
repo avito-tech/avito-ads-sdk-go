@@ -7,10 +7,13 @@ package avito
 //
 // Правила по типу:
 //
-//	service      — обязательны subject, isReportingRequired, date, number; запрещён cid.
-//	intermediary — обязательны subject, object, isReportingRequired,
-//	               isFundsAllocationToPrincipal, date, number; запрещён cid.
+//	service      — обязательны subject, date, number; запрещён cid.
+//	intermediary — обязательны subject, object, date, number; запрещён cid.
 //	external     — обязателен cid; запрещён parentId; date/number необязательны.
+//
+// Флаги isReportingRequired и isFundsAllocationToPrincipal необязательны для
+// всех типов: не заданный флаг в тело не попадает (API подставит false),
+// заданный явно (в том числе false) передаётся как есть.
 //
 // Поле intermediary (данные исполнителя) обязательно, если не задан parentId,
 // и недопустимо, если parentId задан (доп. соглашение).
@@ -103,13 +106,18 @@ func (b *ContractBuilder) Number(number string) *ContractBuilder {
 	return b
 }
 
-// ReportingRequired задаёт обязанность отчитываться по креативам.
+// ReportingRequired задаёт обязанность исполнителя отчитываться по креативам
+// (isReportingRequired). Необязательно: без вызова поле не передаётся и API
+// подставит false; значение, заданное явно (в том числе false), передаётся как есть.
 func (b *ContractBuilder) ReportingRequired(v bool) *ContractBuilder {
 	b.data["isReportingRequired"] = v
 	return b
 }
 
-// FundsAllocationToPrincipal задаёт направление средств в сторону принципала.
+// FundsAllocationToPrincipal задаёт, что средства на размещение рекламы идут в
+// сторону принципала (isFundsAllocationToPrincipal). Необязательно: без вызова
+// поле не передаётся и API подставит false; значение, заданное явно (в том
+// числе false), передаётся как есть.
 func (b *ContractBuilder) FundsAllocationToPrincipal(v bool) *ContractBuilder {
 	b.data["isFundsAllocationToPrincipal"] = v
 	return b
@@ -155,8 +163,8 @@ func (b *ContractBuilder) Build() (map[string]any, error) {
 	}
 
 	if contractType == ContractTypeService || contractType == ContractTypeIntermediary {
-		for _, k := range []string{"subject", "isReportingRequired", "date", "number"} {
-			if err := b.require(k, "для договора типа "+contractType+" обязательны subject, isReportingRequired, date, number"); err != nil {
+		for _, k := range []string{"subject", "date", "number"} {
+			if err := b.require(k, "для договора типа "+contractType+" обязательны subject, date, number"); err != nil {
 				return nil, err
 			}
 		}
@@ -167,9 +175,6 @@ func (b *ContractBuilder) Build() (map[string]any, error) {
 
 	if contractType == ContractTypeIntermediary {
 		if err := b.require("object", "для посреднического договора обязателен object"); err != nil {
-			return nil, err
-		}
-		if err := b.require("isFundsAllocationToPrincipal", "для посреднического договора обязателен isFundsAllocationToPrincipal"); err != nil {
 			return nil, err
 		}
 	}

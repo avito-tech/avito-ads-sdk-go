@@ -10,6 +10,8 @@ type UserService struct{ baseService }
 
 // List возвращает список пользователей аккаунта.
 //
+// Право ключа: account.read.
+//
 // GET v1/account/{accountID}/users
 func (s *UserService) List(ctx context.Context) ([]User, error) {
 	var out struct {
@@ -23,6 +25,8 @@ func (s *UserService) List(ctx context.Context) ([]User, error) {
 
 // Add добавляет пользователя в аккаунт.
 //
+// Право ключа: account.write.
+//
 // POST v1/account/{accountID}/add-user
 func (s *UserService) Add(ctx context.Context, userID int64, role string) error {
 	if !contains(validUserRoles, role) {
@@ -35,6 +39,8 @@ func (s *UserService) Add(ctx context.Context, userID int64, role string) error 
 
 // SetRole изменяет роль пользователя.
 //
+// Право ключа: account.write.
+//
 // POST v1/account/{accountID}/set-user-role
 func (s *UserService) SetRole(ctx context.Context, userID int64, role string) error {
 	if !contains(validUserRoles, role) {
@@ -46,6 +52,8 @@ func (s *UserService) SetRole(ctx context.Context, userID int64, role string) er
 }
 
 // Delete удаляет пользователя из аккаунта.
+//
+// Право ключа: account.write.
 //
 // DELETE v1/account/{accountID}/delete-user/{userID}
 func (s *UserService) Delete(ctx context.Context, userID int64) error {
