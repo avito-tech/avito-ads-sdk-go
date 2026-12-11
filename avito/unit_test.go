@@ -112,13 +112,13 @@ func TestContractBuilderValid(t *testing.T) {
 		Subject(ContractSubjectDistribution).
 		ReportingRequired(true).
 		Date("2025-01-01").
-		Number("A-1").
 		Intermediary(map[string]any{"inn": "7712345678"}).
 		Build()
 	if err != nil {
 		t.Fatalf("неожиданная ошибка: %v", err)
 	}
-	if body["type"] != ContractTypeService || body["description"] != CounterpartyDirectWithAdvertiser {
+	_, hasNumber := body["number"]
+	if body["type"] != ContractTypeService || body["description"] != CounterpartyDirectWithAdvertiser || hasNumber {
 		t.Errorf("body = %v", body)
 	}
 }
@@ -134,6 +134,15 @@ func TestContractBuilderRules(t *testing.T) {
 	if _, err := ExternalContract("EXT-1").Advertiser(1).CounterpartyType(CounterpartyAdvertiserIntermediary).
 		ParentID(5).Build(); !errors.Is(err, ErrValidation) {
 		t.Error("external + parentId должен падать")
+	}
+	// external + number
+	for _, number := range []string{"A-1", ""} {
+		builder := ExternalContract("EXT-1").Advertiser(1).
+			CounterpartyType(CounterpartyAdvertiserIntermediary).
+			Intermediary(map[string]any{"inn": "1"})
+		if _, err := builder.Number(number).Build(); !errors.Is(err, ErrValidation) {
+			t.Errorf("external с number=%q: ожидалась ErrValidation, получено %v", number, err)
+		}
 	}
 	// intermediary без object
 	if _, err := IntermediaryContract().Advertiser(1).CounterpartyType(CounterpartyDirectWithAdvertiser).
@@ -151,7 +160,7 @@ func TestContractBuilderRules(t *testing.T) {
 	// доп. соглашение (parentId, без intermediary) валидно
 	if _, err := IntermediaryContract().Advertiser(1).CounterpartyType(CounterpartyDirectWithAdvertiser).
 		Subject(ContractSubjectMediation).Object(ContractActionCommercial).ReportingRequired(true).
-		FundsAllocationToPrincipal(true).Date("2025-03-01").Number("DS-1").ParentID(100).Build(); err != nil {
+		FundsAllocationToPrincipal(true).Date("2025-03-01").ParentID(100).Build(); err != nil {
 		t.Errorf("доп. соглашение должно быть валидно: %v", err)
 	}
 	// невалидный enum
