@@ -7,9 +7,9 @@ package avito
 //
 // Правила по типу:
 //
-//	service      — обязательны subject, date, number; запрещён cid.
-//	intermediary — обязательны subject, object, date, number; запрещён cid.
-//	external     — обязателен cid; запрещён parentId; date/number необязательны.
+//	service      — обязательны subject, date; запрещён cid.
+//	intermediary — обязательны subject, object, date; запрещён cid.
+//	external     — обязателен cid; запрещены parentId и number; date необязателен.
 //
 // Флаги isReportingRequired и isFundsAllocationToPrincipal необязательны для
 // всех типов: не заданный флаг в тело не попадает (API подставит false),
@@ -160,11 +160,14 @@ func (b *ContractBuilder) Build() (map[string]any, error) {
 		if hasParent {
 			return nil, validationErrorf("для внешнего договора (external) нельзя передавать parentId")
 		}
+		if _, ok := b.data["number"]; ok {
+			return nil, validationErrorf("для внешнего договора (external) нельзя передавать number")
+		}
 	}
 
 	if contractType == ContractTypeService || contractType == ContractTypeIntermediary {
-		for _, k := range []string{"subject", "date", "number"} {
-			if err := b.require(k, "для договора типа "+contractType+" обязательны subject, date, number"); err != nil {
+		for _, k := range []string{"subject", "date"} {
+			if err := b.require(k, "для договора типа "+contractType+" обязательны subject, date"); err != nil {
 				return nil, err
 			}
 		}
