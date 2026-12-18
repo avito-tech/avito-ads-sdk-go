@@ -237,16 +237,54 @@ func pointBalance(resp *http.Response) int {
 }
 
 func buildAPIError(status int, body []byte, resp *http.Response) *APIError {
-	var eb apiErrorBody
-	_ = json.Unmarshal(body, &eb)
-	msg := eb.Message
+	code, msg := parseErrorBody(body)
 	if msg == "" {
 		msg = fmt.Sprintf("ошибка API (HTTP %d)", status)
 	}
 	return &APIError{
 		StatusCode: status,
-		Code:       eb.Code,
+		Code:       code,
 		Message:    msg,
 		RetryAfter: retryAfterSeconds(resp),
 	}
+}
+
+// maxErrorTextRunes — предельная длина (в символах) сообщения ошибки, взятого
+// из тела ответа простым текстом.
+const maxErrorTextRunes = 1000
+
+// parseErrorBody извлекает код и сообщение из тела ответа с ошибкой.
+//
+// JSON-объект — поля code и message. JSON-строка — её значение. Простой текст
+// (например, ответы 400 методов счётчиков) — текст без пробелов по краям, не
+// длиннее maxErrorTextRunes символов. Пустое тело и null — пустое сообщение
+// (вызывающий подставит общее).
+func parseErrorBody(body []byte) (code, message string) {
+	text := strings.TrimSpace(string(body))
+	if text == "" || text == "null" {
+		return "", ""
+	}
+	if json.Valid([]byte(text)) {
+		switch text[0] {
+		case '{':
+			var eb apiErrorBody
+			_ = json.Unmarshal([]byte(text), &eb)
+			return eb.Code, eb.Message
+		case '"':
+			var str string
+			_ = json.Unmarshal([]byte(text), &str)
+			return "", truncateRunes(strings.TrimSpace(str), maxErrorTextRunes)
+		}
+	}
+	return "", truncateRunes(text, maxErrorTextRunes)
+}
+
+// truncateRunes обрезает s до limit символов; обрезанная строка заканчивается
+// «…» и вместе с ним не длиннее limit.
+func truncateRunes(s string, limit int) string {
+	r := []rune(s)
+	if len(r) <= limit {
+		return s
+	}
+	return string(r[:limit-1]) + "…"
 }

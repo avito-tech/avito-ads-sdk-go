@@ -2,8 +2,11 @@ package avito
 
 import (
 	"context"
+	"io"
 	"net/http"
+	"strings"
 	"testing"
+	"unicode/utf8"
 )
 
 const balancePath = "/ads/v1/account/123456789/balance"
@@ -170,4 +173,51 @@ func asAPIError(err error, target **APIError) bool {
 		}
 	}
 	return false
+}
+
+func TestErrorMessageFromBody(t *testing.T) {
+	long := strings.Repeat("ошибка ", 200) // 1400 символов
+	exact := strings.Repeat("я", maxErrorTextRunes)
+	generic := "ошибка API (HTTP 400)"
+	cases := []struct {
+		name, contentType, body string
+		wantCode, wantMessage   string
+	}{
+		{"json object", "application/json", `{"code":"bad_request","message":"Плохой запрос"}`, "bad_request", "Плохой запрос"},
+		{"json without message", "application/json", `{"code":"bad_request"}`, "bad_request", generic},
+		{"json empty object", "application/json", `{}`, "", generic},
+		{"json null", "application/json", "null\n", "", generic},
+		{"json string", "application/json", `"visit goal already exists for this counter"`, "", "visit goal already exists for this counter"},
+		{"plain text", "text/plain", "  counter with this domain already exists for this account\n", "", "counter with this domain already exists for this account"},
+		{"plain text cyrillic", "text/plain; charset=utf-8", "не передано ни одного поля для обновления", "", "не передано ни одного поля для обновления"},
+		{"empty", "text/plain", "", "", generic},
+		{"whitespace", "text/plain", " \n\t ", "", generic},
+		{"exactly max", "text/plain", exact, "", exact},
+		{"too long", "text/plain", long, "", string([]rune(long)[:maxErrorTextRunes-1]) + "…"},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			ts := newTestServer()
+			defer ts.close()
+			ts.on("POST", "/token", tokenHandler("t"))
+			ts.on("POST", acct+"/pixel/counters", func(w http.ResponseWriter, _ *http.Request) {
+				w.Header().Set("Content-Type", tc.contentType)
+				w.WriteHeader(http.StatusBadRequest)
+				_, _ = io.WriteString(w, tc.body)
+			})
+			c := newTestClient(t, ts)
+			_, err := c.Counters.Create(context.Background(), CreateCounterRequest{MainDomain: "https://example.com"})
+			var apiErr *APIError
+			if !asAPIError(err, &apiErr) || !IsBadRequest(err) {
+				t.Fatalf("ожидался *APIError 400, получено %v", err)
+			}
+			if apiErr.Code != tc.wantCode || apiErr.Message != tc.wantMessage {
+				t.Errorf("code = %q, message = %q (%d символов), want %q, %q",
+					apiErr.Code, apiErr.Message, utf8.RuneCountInString(apiErr.Message), tc.wantCode, tc.wantMessage)
+			}
+			if n := utf8.RuneCountInString(apiErr.Message); n > maxErrorTextRunes {
+				t.Errorf("сообщение длиннее %d символов: %d", maxErrorTextRunes, n)
+			}
+		})
+	}
 }

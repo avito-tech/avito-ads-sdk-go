@@ -63,6 +63,12 @@
   ([#5](https://github.com/avito-tech/avito-ads-sdk-go/pull/5), спасибо @arbachak); для
   `external` нельзя передавать также `subject` и `object`. Ошибка о незаполненных полях называет
   все обязательные поля типа (у `intermediary` — `subject, object, date`).
+- Сообщение ошибки API с телом не в формате JSON больше не теряется: ответы 400 методов
+  счётчиков приходят простым текстом (например, `counter with this domain already exists for
+  this account`). Такой текст без пробелов по краям, не длиннее 1000 символов (длинный обрезается
+  с «…»), попадает в `APIError.Message`; для JSON-строки — её значение. JSON-объект по-прежнему
+  даёт `Code` и `Message`; пустое тело, `null` и объект без `message` — общее сообщение
+  «ошибка API (HTTP N)».
 
 ## [1.7.1] — 2026-12-09
 
