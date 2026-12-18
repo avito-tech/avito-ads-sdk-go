@@ -3,11 +3,16 @@ package avito
 import (
 	"context"
 	"encoding/json"
+	"fmt"
+	"net/url"
+	"strconv"
 )
 
 // listResource выполняет постраничный POST-запрос и разбирает типизированный результат.
 //
-// Ответ имеет форму {"total": N, "<itemsKey>": [ ... ]}.
+// Ответ имеет форму {"total": N, "<itemsKey>": [ ... ]}. Если total или список
+// не удаётся разобрать, возвращается ошибка разбора ответа (как в транспорте),
+// а не пустая страница.
 func listResource[T any](
 	ctx context.Context,
 	tr *transport,
@@ -24,12 +29,12 @@ func listResource[T any](
 		return PaginatedResult[T]{}, err
 	}
 	var total int
-	if v, ok := raw["total"]; ok {
-		_ = json.Unmarshal(v, &total)
+	if err := decodeField(raw, "total", &total); err != nil {
+		return PaginatedResult[T]{}, err
 	}
 	var items []T
-	if v, ok := raw[itemsKey]; ok {
-		_ = json.Unmarshal(v, &items)
+	if err := decodeField(raw, itemsKey, &items); err != nil {
+		return PaginatedResult[T]{}, err
 	}
 	return PaginatedResult[T]{
 		Total:           total,
@@ -38,6 +43,56 @@ func listResource[T any](
 		Limit:           norm.Limit,
 		APIPointBalance: balance,
 	}, nil
+}
+
+// getPage выполняет постраничный GET-запрос списка, в ответе которого нет
+// общего числа элементов (счётчики и цели). page и limit передаются в query
+// вместе с extra.
+//
+// Ответ имеет форму {"<itemsKey>": [ ... ]}. Total в результате равен 0,
+// HasNextPage сравнивает размер страницы с limit.
+func getPage[T any](
+	ctx context.Context,
+	tr *transport,
+	path, itemsKey string,
+	extra url.Values,
+	page, limit int,
+) (PaginatedResult[T], error) {
+	query := url.Values{}
+	for k, v := range extra {
+		query[k] = v
+	}
+	query.Set("page", strconv.Itoa(page))
+	query.Set("limit", strconv.Itoa(limit))
+	var raw map[string]json.RawMessage
+	balance, err := tr.doQuery(ctx, "GET", path, query, nil, &raw)
+	if err != nil {
+		return PaginatedResult[T]{}, err
+	}
+	var items []T
+	if err := decodeField(raw, itemsKey, &items); err != nil {
+		return PaginatedResult[T]{}, err
+	}
+	return PaginatedResult[T]{
+		Items:           items,
+		Page:            page,
+		Limit:           limit,
+		APIPointBalance: balance,
+		totalUnknown:    true,
+	}, nil
+}
+
+// decodeField разбирает поле key ответа в out. Отсутствующее поле пропускается,
+// поле с неожиданным содержимым даёт ошибку разбора ответа.
+func decodeField(raw map[string]json.RawMessage, key string, out any) error {
+	v, ok := raw[key]
+	if !ok {
+		return nil
+	}
+	if err := json.Unmarshal(v, out); err != nil {
+		return decodeError(fmt.Errorf("поле %s: %w", key, err))
+	}
+	return nil
 }
 
 // Лимиты постраничной выборки.
@@ -93,7 +148,8 @@ func (r ListRequest) body() map[string]any {
 
 // PaginatedResult — результат одной страницы выборки.
 type PaginatedResult[T any] struct {
-	// Total — общее число элементов по всем страницам.
+	// Total — общее число элементов по всем страницам. Для счётчиков и целей
+	// (CounterService) API его не возвращает — всегда 0.
 	Total int `json:"total"`
 	// Items — элементы текущей страницы.
 	Items []T
@@ -103,10 +159,19 @@ type PaginatedResult[T any] struct {
 	Limit int
 	// APIPointBalance — остаток лимита (Api-Point-Balance) или -1, если неизвестен.
 	APIPointBalance int
+
+	// totalUnknown — API не вернул общее число элементов (счётчики и цели).
+	totalUnknown bool
 }
 
 // HasNextPage сообщает, есть ли ещё страницы.
+//
+// Для списков счётчиков и целей, где API не возвращает общее число, — true,
+// если страница заполнена целиком (следующая может оказаться пустой).
 func (p PaginatedResult[T]) HasNextPage() bool {
+	if p.totalUnknown {
+		return p.Limit > 0 && len(p.Items) == p.Limit
+	}
 	return p.Page*p.Limit < p.Total
 }
 
@@ -139,5 +204,33 @@ func iterateAll[T any](
 			return nil
 		}
 		current.Page++
+	}
+}
+
+// iterateFullPages перебирает элементы списка без общего числа элементов
+// (счётчики и цели), начиная со страницы page: следующая страница
+// запрашивается, пока текущая заполнена целиком (ровно limit элементов).
+// Возврат yield == false останавливает обход. Ошибка загрузки страницы
+// прерывает обход.
+func iterateFullPages[T any](
+	ctx context.Context,
+	page, limit int,
+	loader func(ctx context.Context, page, limit int) (PaginatedResult[T], error),
+	yield func(T) bool,
+) error {
+	for {
+		res, err := loader(ctx, page, limit)
+		if err != nil {
+			return err
+		}
+		for _, item := range res.Items {
+			if !yield(item) {
+				return nil
+			}
+		}
+		if len(res.Items) != limit {
+			return nil
+		}
+		page++
 	}
 }

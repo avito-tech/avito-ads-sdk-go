@@ -11,14 +11,14 @@ Go SDK для API **Авито Реклама** (Avito Ads API).
 - [Возможности API Авито Реклама](https://ads-help.avito.com/external/api)
 - [Техническая документация API](https://developers.avito.ru/api-catalog/ads/documentation)
 
-Покрывает все основные методы API: аккаунт, баланс и дерево кампаний, дочерние аккаунты и переводы средств, рекламодателей, договоры, кампании, группы объявлений, креативы, статистику и управление пользователями. Построен **только на стандартной библиотеке** — никаких внешних зависимостей, поэтому встраивается в любой проект и не конфликтует с вашим набором библиотек.
+Покрывает все основные методы API: аккаунт, баланс и дерево кампаний, дочерние аккаунты и переводы средств, рекламодателей, договоры, кампании, группы объявлений, креативы, статистику, счётчики сайтов и их цели, управление пользователями. Построен **только на стандартной библиотеке** — никаких внешних зависимостей, поэтому встраивается в любой проект и не конфликтует с вашим набором библиотек.
 
 ## Версия
 
-Версия SDK равна версии публичного API (swagger): SDK `1.7.1` реализует swagger `1.7.1`.
+Версия SDK равна версии публичного API (swagger): SDK `1.8.0` реализует swagger `1.8.0`.
 
 ```go
-fmt.Println(avito.Version, avito.APIVersion) // 1.7.1 1.7.1
+fmt.Println(avito.Version, avito.APIVersion) // 1.8.0 1.8.0
 ```
 
 Спецификация, по которой собран SDK, лежит в [`openapi.json`](openapi.json).
@@ -103,14 +103,14 @@ client, _ := avito.NewClient(id, secret, accountID,
 ### User-Agent
 
 По умолчанию SDK отправляет `User-Agent: avito-ads-sdk-go/<версия>` (например,
-`avito-ads-sdk-go/1.7.1`) — и в запрос токена, и в запросы к API. `WithUserAgent` не заменяет
+`avito-ads-sdk-go/1.8.0`) — и в запрос токена, и в запросы к API. `WithUserAgent` не заменяет
 метку SDK, а добавляет своё значение перед ней:
 
 | Опция | Заголовок |
 |---|---|
-| не задана | `avito-ads-sdk-go/1.7.1` |
-| `WithUserAgent("my-app/1.0")` | `my-app/1.0 avito-ads-sdk-go/1.7.1` |
-| `WithUserAgent("my-app/1.0 avito-ads-sdk-go/1.7.1")` | без изменений (метка не дублируется) |
+| не задана | `avito-ads-sdk-go/1.8.0` |
+| `WithUserAgent("my-app/1.0")` | `my-app/1.0 avito-ads-sdk-go/1.8.0` |
+| `WithUserAgent("my-app/1.0 avito-ads-sdk-go/1.8.0")` | без изменений (метка не дублируется) |
 
 | Окружение | Базовый адрес |
 |---|---|
@@ -306,9 +306,18 @@ if err == nil && len(created.Warnings) > 0 {
 
 ## Договоры
 
-`ContractBuilder` проверяет обязательные поля по типу договора ещё до запроса. Флаги
-`ReportingRequired` и `FundsAllocationToPrincipal` необязательны: без вызова поле не
-передаётся и API подставит `false`, явно заданное значение (в том числе `false`) уходит как есть.
+`ContractBuilder` проверяет поля по типу договора ещё до запроса (`Build` возвращает
+`avito.ErrValidation`):
+
+| Тип | Обязательно | Нельзя передавать |
+|---|---|---|
+| `service` | `subject`, `date` | `cid` |
+| `intermediary` | `subject`, `object`, `date` | `cid` |
+| `external` | `cid` | `parentId`, `number`, `subject`, `object` |
+
+`number` необязателен для `service` и `intermediary`. Флаги `ReportingRequired` и
+`FundsAllocationToPrincipal` необязательны: без вызова поле не передаётся и API подставит
+`false`, явно заданное значение (в том числе `false`) уходит как есть.
 
 ```go
 builder := avito.IntermediaryContract().
@@ -340,6 +349,68 @@ f := avito.NewContractsFilter().
 	ContractorsBy(avito.NewAdvertisersFilter().INNs([]string{"7712345678"}))
 page, _ := client.Contracts.List(ctx, avito.ListRequest{Filter: f.Map()})
 ```
+
+## Счётчики и цели
+
+`client.Counters` — счётчики сайтов аккаунта и цели счётчиков: список, создание и изменение.
+Удалить счётчик или цель через API нельзя.
+
+```go
+// Счётчики аккаунта (по 100 на страницу, до 200; иконки сайтов — WithFavicon: true)
+page, err := client.Counters.List(ctx, avito.CounterListRequest{})
+if err != nil {
+	log.Fatal(err)
+}
+for _, c := range page.Items {
+	fmt.Println(c.ID, c.Name, c.MainDomain, c.Status) // active | no_data | unknown
+	if c.LastEventAt == nil {
+		fmt.Println("  событий ещё не было")
+	}
+}
+if len(page.Items) == 0 {
+	return
+}
+counterID := page.Items[0].ID
+
+// Цель «JS-событие»: срабатывает на событие lead_form_sent на сайте
+goalID, err := client.Counters.CreateGoal(ctx, counterID, avito.CreateGoalRequest{
+	Name:                "Заявка с сайта",
+	TargetType:          avito.CounterGoalTargetTypeApplicationFillingOut,
+	OccurrenceCondition: avito.JSEventCondition("lead_form_sent"),
+})
+if err != nil {
+	log.Fatal(err)
+}
+
+// Переименование: передаются только заданные поля, тип цели не меняется
+err = client.Counters.UpdateGoal(ctx, counterID, goalID, avito.UpdateGoalRequest{
+	Name: avito.Ptr("Заявка из формы в подвале"),
+})
+```
+
+- **Списки.** `List` и `ListGoals` принимают `Page` (≥ 1) и `Limit` (1–200, по умолчанию 100,
+  как в API). API не возвращает общее число: `Total` всегда `0`, а `HasNextPage()` сообщает, что
+  страница заполнена целиком. `Iterate` и `IterateGoals` запрашивают страницы по 200, пока
+  страница полная.
+- **Лимит API — 10 запросов в минуту на каждый метод счётчиков** (у остальных методов — 500).
+  На ответ 429 SDK делает паузу и повторяет запрос в пределах `WithMaxRetries`, поэтому обход
+  большого числа страниц может идти медленно.
+- **Счётчик.** `Create` принимает `MainDomain` (с `http://` или `https://`, до 100 символов) и
+  необязательное `Name` — без него API возьмёт заголовок сайта или домен; возвращает ID счётчика.
+  Вместе со счётчиком создаётся цель «Визит». `Update` меняет `Name`, `EcomEnabled` (сбор
+  событий электронной торговли) и `DataLayerName`: в запрос попадают только поля, отличные от
+  `nil` (`avito.Ptr(false)` тоже передаётся), а пустой запрос SDK отклоняет до отправки.
+  Вернуть `DataLayerName` к имени по умолчанию через API нельзя.
+- **Цель.** Условие срабатывания — `avito.PageViewCondition("https://example.com/thanks*")`
+  (просмотр страницы по маске адреса), `avito.JSEventCondition("имя")` (JS-событие) или
+  `avito.VisitCondition()` (визит); можно заполнить поля `avito.CounterGoalCondition` вручную.
+  Тип цели — константы `CounterGoalTargetType*` (`purchase`, `subscription`,
+  `application_filling_out`, `contact`, `registration`, `visit`, `ecom`) или строка. Цели
+  электронной торговли API создаёт сам, когда приходят события. `UpdateGoal` меняет `Name` и
+  `TargetType`, условие срабатывания не меняется.
+- **Поля без значения.** `LastEventAt`, `Favicon`, `EcomEnabled`, `DataLayerName` и поля
+  условия — указатели: `nil`, если API вернул `null`. Новые значения статусов, типов цели и
+  типов события сохраняются строкой.
 
 ## Пагинация
 
@@ -393,6 +464,8 @@ page, _ := client.Campaigns.List(ctx, avito.ListRequest{Filter: f.Map()})
 | `Campaigns.List`, `Groups.List`, `Creatives.List` (и `Iterate`) | `campaign.read` |
 | `Groups.ChangeBudget`, `Groups.ChangePrice` | `campaign.write` |
 | `Statistics.Campaign`, `Statistics.Groups`, `Statistics.Creatives` | `stats.read` |
+| `Counters.List`, `Counters.ListGoals` (и `Iterate`, `IterateGoals`) | `counter.read` |
+| `Counters.Create`, `Counters.Update`, `Counters.CreateGoal`, `Counters.UpdateGoal` | `counter.write` |
 
 Подробнее — в разделе «Авторизация» [технической документации API](https://developers.avito.ru/api-catalog/ads/documentation).
 
@@ -417,7 +490,7 @@ default:
 }
 ```
 
-Хелперы: `IsBadRequest`, `IsAuthentication`, `IsAccessDenied` (403: ключу не хватает права), `IsNotFound`, `IsConflict` (409), `IsRateLimit`, `IsServerError`. Ошибки валидации на стороне клиента оборачивают `avito.ErrValidation` (проверяйте через `errors.Is`).
+Хелперы: `IsBadRequest`, `IsAuthentication`, `IsAccessDenied` (403: ключу не хватает права), `IsNotFound`, `IsConflict` (409), `IsRateLimit`, `IsServerError`. Ошибки валидации на стороне клиента оборачивают `avito.ErrValidation` (проверяйте через `errors.Is`). Если успешный ответ API не удаётся разобрать, возвращается ошибка `avito: не удалось разобрать ответ: …` (не `*APIError`; исходная ошибка JSON доступна через `errors.As`).
 
 ## Интеграция в популярные фреймворки
 

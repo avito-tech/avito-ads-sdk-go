@@ -479,3 +479,119 @@ func (t *EntityTree) normalize() {
 		}
 	}
 }
+
+// Counter — счётчик сайта (Counters.List).
+//
+// Даты — строки в формате RFC3339, как их вернул API. Поля-указатели равны
+// nil, если API вернул null.
+type Counter struct {
+	// ID — ID счётчика.
+	ID int64 `json:"id"`
+	// AccountID — ID аккаунта, которому принадлежит счётчик.
+	AccountID int64 `json:"accountID"`
+	// Name — имя счётчика.
+	Name string `json:"name"`
+	// MainDomain — основной домен сайта.
+	MainDomain string `json:"mainDomain"`
+	// Domains — домены сайта.
+	Domains []string `json:"domains"`
+	// Status — статус поступления событий (константы CounterStatus*).
+	// Неизвестное SDK значение сохраняется как есть.
+	Status CounterStatus `json:"status"`
+	// CreatedAt — дата и время создания счётчика.
+	CreatedAt string `json:"createdAt"`
+	// LastEventAt — дата и время последнего полученного события; nil, если
+	// событий не было.
+	LastEventAt *string `json:"lastEventAt"`
+	// Favicon — иконка сайта в формате data URI. Приходит только при
+	// CounterListRequest.WithFavicon и если иконка доступна, иначе nil.
+	Favicon *string `json:"favicon"`
+	// EcomEnabled — сбор событий электронной торговли; nil, если API не
+	// вернул значение.
+	EcomEnabled *bool `json:"ecomEnabled"`
+	// DataLayerName — имя слоя данных; nil — используется имя по умолчанию.
+	DataLayerName *string `json:"dataLayerName"`
+}
+
+// CounterGoal — цель счётчика (Counters.ListGoals).
+type CounterGoal struct {
+	// ID — ID цели.
+	ID int64 `json:"id"`
+	// CounterID — ID счётчика, которому принадлежит цель.
+	CounterID int64 `json:"counterID"`
+	// Name — название цели.
+	Name string `json:"name"`
+	// TargetType — тип цели (константы CounterGoalTargetType*); "unknown" —
+	// тип неизвестен API. Неизвестное SDK значение сохраняется как есть.
+	TargetType CounterGoalTargetType `json:"targetType"`
+	// Status — статус цели (константы CounterGoalStatus*). Неизвестное SDK
+	// значение сохраняется как есть.
+	Status CounterGoalStatus `json:"status"`
+	// LastEventAt — дата последнего события в формате RFC3339; nil, если
+	// событий не было.
+	LastEventAt *string `json:"lastEventAt"`
+	// OccurrenceCondition — условие срабатывания цели; nil, если API его не
+	// вернул.
+	OccurrenceCondition *CounterGoalCondition `json:"occurrenceCondition"`
+}
+
+// CounterGoalCondition — условие срабатывания цели счётчика.
+//
+// В ответе API поля равны nil, если значение не задано. При создании цели
+// (CreateGoalRequest) удобнее собирать условие конструкторами
+// PageViewCondition, JSEventCondition и VisitCondition; заполнить поля вручную
+// тоже можно — в запрос попадут только поля, отличные от nil.
+//
+// Варианты условия при создании цели:
+//
+//	просмотр страницы — OccurrenceType pageView, обязателен WatchPageURL;
+//	JS-событие        — OccurrenceType jsGoal, обязателен GoalName;
+//	визит             — OccurrenceType visit, без дополнительных полей.
+//
+// Без OccurrenceType API определяет событие по WatchPageURL или GoalName.
+// EcomEventName бывает только в ответе: цели электронной торговли создаются
+// автоматически.
+type CounterGoalCondition struct {
+	// OccurrenceType — тип события (константы CounterGoalOccurrenceType*).
+	// Неизвестное SDK значение сохраняется как есть.
+	OccurrenceType *CounterGoalOccurrenceType `json:"occurrenceType,omitempty"`
+	// WatchPageURL — маска адреса страницы для pageView, от 1 до 3000 символов.
+	WatchPageURL *string `json:"watchPageUrl,omitempty"`
+	// GoalName — имя JS-события для jsGoal, от 1 до 100 символов.
+	GoalName *string `json:"goalName,omitempty"`
+	// EcomEventName — тип события электронной торговли для ecom.
+	EcomEventName *string `json:"ecomEventName,omitempty"`
+}
+
+// isEmpty сообщает, что в условии не задано ни одно поле.
+func (c CounterGoalCondition) isEmpty() bool {
+	return c.OccurrenceType == nil && c.WatchPageURL == nil && c.GoalName == nil && c.EcomEventName == nil
+}
+
+// PageViewCondition — условие «просмотр страницы»: цель срабатывает на
+// страницах, адрес которых подходит под маску urlMask (от 1 до 3000 символов).
+func PageViewCondition(urlMask string) CounterGoalCondition {
+	return CounterGoalCondition{
+		OccurrenceType: Ptr(CounterGoalOccurrenceTypePageView),
+		WatchPageURL:   Ptr(urlMask),
+	}
+}
+
+// JSEventCondition — условие «JS-событие»: цель срабатывает на JS-событие с
+// именем goalName (от 1 до 100 символов).
+func JSEventCondition(goalName string) CounterGoalCondition {
+	return CounterGoalCondition{
+		OccurrenceType: Ptr(CounterGoalOccurrenceTypeJSGoal),
+		GoalName:       Ptr(goalName),
+	}
+}
+
+// VisitCondition — условие «визит». Цель «Визит» создаётся вместе со
+// счётчиком автоматически.
+func VisitCondition() CounterGoalCondition {
+	return CounterGoalCondition{OccurrenceType: Ptr(CounterGoalOccurrenceTypeVisit)}
+}
+
+// Ptr возвращает указатель на копию v. Удобен для необязательных полей
+// запросов: avito.Ptr("Новое имя"), avito.Ptr(false).
+func Ptr[T any](v T) *T { return &v }

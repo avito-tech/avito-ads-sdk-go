@@ -271,6 +271,76 @@ const (
 	ScheduleTypeCustom        ScheduleType = "custom"
 )
 
+// CounterStatus — статус поступления событий счётчика (Counter.Status).
+// Неизвестное значение API сохраняется строкой.
+type CounterStatus string
+
+const (
+	// CounterStatusActive — события приходят.
+	CounterStatusActive CounterStatus = "active"
+	// CounterStatusNoData — событий ещё не было или последнее событие старше
+	// семи дней: проверьте, что код счётчика установлен на сайте.
+	CounterStatusNoData CounterStatus = "no_data"
+	// CounterStatusUnknown — статус не определён.
+	CounterStatusUnknown CounterStatus = "unknown"
+)
+
+// CounterGoalStatus — статус цели счётчика (CounterGoal.Status). В API это
+// строка без перечисления: известные значения — константы ниже, новое
+// значение сохраняется как есть.
+type CounterGoalStatus string
+
+const (
+	// CounterGoalStatusActive — события по цели приходят.
+	CounterGoalStatusActive CounterGoalStatus = "active"
+	// CounterGoalStatusNoData — событий по цели нет.
+	CounterGoalStatusNoData CounterGoalStatus = "no_data"
+	// CounterGoalStatusUnknown — статус не определён.
+	CounterGoalStatusUnknown CounterGoalStatus = "unknown"
+)
+
+// CounterGoalTargetType — тип цели счётчика (CounterGoal.TargetType,
+// CreateGoalRequest.TargetType, UpdateGoalRequest.TargetType). Неизвестное
+// значение API сохраняется строкой; для неизвестного типа API возвращает
+// "unknown". В запросах можно передать и значение, которого нет среди констант.
+type CounterGoalTargetType string
+
+const (
+	// CounterGoalTargetTypePurchase — покупка.
+	CounterGoalTargetTypePurchase CounterGoalTargetType = "purchase"
+	// CounterGoalTargetTypeSubscription — подписка.
+	CounterGoalTargetTypeSubscription CounterGoalTargetType = "subscription"
+	// CounterGoalTargetTypeApplicationFillingOut — заполнение заявки.
+	CounterGoalTargetTypeApplicationFillingOut CounterGoalTargetType = "application_filling_out"
+	// CounterGoalTargetTypeContact — контакт.
+	CounterGoalTargetTypeContact CounterGoalTargetType = "contact"
+	// CounterGoalTargetTypeRegistration — регистрация.
+	CounterGoalTargetTypeRegistration CounterGoalTargetType = "registration"
+	// CounterGoalTargetTypeVisit — визит.
+	CounterGoalTargetTypeVisit CounterGoalTargetType = "visit"
+	// CounterGoalTargetTypeEcom — электронная торговля.
+	CounterGoalTargetTypeEcom CounterGoalTargetType = "ecom"
+)
+
+// CounterGoalOccurrenceType — тип события, при котором срабатывает цель
+// счётчика (CounterGoalCondition.OccurrenceType). В ответе API это строка без
+// перечисления: известные значения — константы ниже, новое значение
+// сохраняется как есть.
+type CounterGoalOccurrenceType string
+
+const (
+	// CounterGoalOccurrenceTypePageView — просмотр страницы (условие — маска
+	// адреса WatchPageURL).
+	CounterGoalOccurrenceTypePageView CounterGoalOccurrenceType = "pageView"
+	// CounterGoalOccurrenceTypeJSGoal — JS-событие (условие — имя события GoalName).
+	CounterGoalOccurrenceTypeJSGoal CounterGoalOccurrenceType = "jsGoal"
+	// CounterGoalOccurrenceTypeVisit — визит (без дополнительных полей).
+	CounterGoalOccurrenceTypeVisit CounterGoalOccurrenceType = "visit"
+	// CounterGoalOccurrenceTypeEcom — событие электронной торговли (условие —
+	// EcomEventName). Такие цели создаются автоматически, только в ответе.
+	CounterGoalOccurrenceTypeEcom CounterGoalOccurrenceType = "ecom"
+)
+
 // contains проверяет наличие значения в наборе допустимых.
 func contains(allowed []string, value string) bool {
 	for _, a := range allowed {

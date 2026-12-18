@@ -88,3 +88,10 @@ func validationErrorf(format string, args ...any) error {
 func configErrorf(format string, args ...any) error {
 	return fmt.Errorf("%w: "+format, append([]any{ErrConfiguration}, args...)...)
 }
+
+// decodeError оборачивает ошибку разбора успешного ответа API: ответ не
+// соответствует ожидаемой схеме. Исходная ошибка доступна через errors.As
+// (например, *json.UnmarshalTypeError).
+func decodeError(err error) error {
+	return fmt.Errorf("avito: не удалось разобрать ответ: %w", err)
+}

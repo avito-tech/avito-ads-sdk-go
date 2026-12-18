@@ -30,6 +30,7 @@ type Client struct {
 	Creatives    *CreativeService
 	Statistics   *StatisticsService
 	Users        *UserService
+	Counters     *CounterService
 }
 
 // NewClient создаёт клиент из учётных данных и опций.
@@ -56,6 +57,7 @@ func NewClient(clientID, clientSecret string, accountID int64, opts ...Option) (
 	c.Creatives = &CreativeService{base}
 	c.Statistics = &StatisticsService{base}
 	c.Users = &UserService{base}
+	c.Counters = &CounterService{base}
 
 	return c, nil
 }
