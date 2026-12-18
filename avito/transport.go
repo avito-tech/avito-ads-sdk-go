@@ -183,7 +183,7 @@ func (t *transport) doQuery(ctx context.Context, method, path string, query url.
 		balance := pointBalance(resp)
 		if out != nil && len(respBody) > 0 {
 			if err := json.Unmarshal(respBody, out); err != nil {
-				return balance, fmt.Errorf("avito: не удалось разобрать ответ: %w", err)
+				return balance, decodeError(err)
 			}
 		}
 		return balance, nil

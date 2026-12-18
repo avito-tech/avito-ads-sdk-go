@@ -9,6 +9,61 @@
 в [официальном changelog API Авито Рекламы](https://www.avito.ru/developers/api-catalog/ads/changelog), ссылки на его записи
 есть в каждом релизе начиная с 1.4.0.
 
+## [1.8.0] — 2026-12-18
+
+Синхронизация с публичным swagger 1.8.0.
+
+Изменения API:
+
+- [2026-12-14](https://www.avito.ru/developers/api-catalog/ads/changelog#info/2026-12-14) — swagger 1.8.0, методы счётчиков и целей счётчика.
+
+### Added
+- Сервис `Counters` (`*CounterService`) — счётчики сайтов и цели счётчиков:
+  - `List(ctx, CounterListRequest) (PaginatedResult[Counter], error)` и
+    `Iterate(ctx, CounterListRequest, yield func(Counter) bool) error` — право `counter.read`;
+  - `Create(ctx, CreateCounterRequest) (int64, error)` — возвращает ID счётчика, вместе со
+    счётчиком создаётся цель «Визит»; `Update(ctx, counterID, UpdateCounterRequest) error` —
+    право `counter.write`;
+  - `ListGoals(ctx, counterID, GoalListRequest) (PaginatedResult[CounterGoal], error)` и
+    `IterateGoals(ctx, counterID, GoalListRequest, yield func(CounterGoal) bool) error` — право
+    `counter.read`;
+  - `CreateGoal(ctx, counterID, CreateGoalRequest) (int64, error)` и
+    `UpdateGoal(ctx, counterID, goalID, UpdateGoalRequest) error` — право `counter.write`.
+- Модели `Counter`, `CounterGoal`, `CounterGoalCondition`. Поля, которые API может вернуть как
+  `null` (`LastEventAt`, `Favicon`, `EcomEnabled`, `DataLayerName`, поля условия), — указатели.
+- Типы с константами: `CounterStatus` (`active`, `no_data`, `unknown`), `CounterGoalStatus`
+  (`active`, `no_data`, `unknown`), `CounterGoalTargetType` (`purchase`, `subscription`,
+  `application_filling_out`, `contact`, `registration`, `visit`, `ecom`),
+  `CounterGoalOccurrenceType` (`pageView`, `jsGoal`, `visit`, `ecom`). Неизвестные значения
+  сохраняются строкой.
+- Конструкторы условия цели: `PageViewCondition(urlMask)`, `JSEventCondition(goalName)`,
+  `VisitCondition()` — SDK передаёт `pageView`, `jsGoal`, `visit`. Условие можно собрать и
+  вручную из полей `CounterGoalCondition`.
+- `Ptr[T](v) *T` — указатель для необязательных полей запросов: `avito.Ptr("имя")`,
+  `avito.Ptr(false)`.
+- Списки счётчиков и целей: `Page` ≥ 1, `Limit` 1–200 (`CounterMaxLimit`), по умолчанию 100
+  (`CounterDefaultLimit`), как в API; `Iterate` и `IterateGoals` — по 200. Иконки сайтов — только
+  при `CounterListRequest.WithFavicon`. API не возвращает общее число: `Total` равен 0, а
+  `HasNextPage()` сообщает, что страница заполнена целиком; обход идёт до неполной страницы.
+  Границы проверяются до запроса (`ErrValidation`).
+- `Update` и `UpdateGoal` передают только заданные поля (не `nil`); если не задано ни одно,
+  возвращается `ErrValidation` без запроса к API. Ответ `204` без тела.
+- Лимит API — 10 запросов в минуту на каждый метод счётчиков; на 429 SDK делает паузу и
+  повторяет запрос в пределах `WithMaxRetries`.
+- README: раздел «Счётчики и цели», права `counter.read` и `counter.write` в разделе «Права ключа».
+
+### Fixed
+- Списки кампаний, групп, креативов, рекламодателей и договоров (`List` и `Iterate`) больше не
+  теряют ошибку разбора ответа. Раньше, если `total` или список в ответе не совпадали со схемой,
+  возвращалась пустая или неполная страница без ошибки; теперь — ошибка
+  `avito: не удалось разобрать ответ: …`, как у остальных методов (исходная ошибка JSON доступна
+  через `errors.As`).
+- `ContractBuilder` проверяет поля по таблице «Что обязательно по типу» документации API:
+  `number` необязателен для `service` и `intermediary` и не передаётся для `external`
+  ([#5](https://github.com/avito-tech/avito-ads-sdk-go/pull/5), спасибо @arbachak); для
+  `external` нельзя передавать также `subject` и `object`. Ошибка о незаполненных полях называет
+  все обязательные поля типа (у `intermediary` — `subject, object, date`).
+
 ## [1.7.1] — 2026-12-09
 
 Синхронизация с публичным swagger 1.7.1 (включает изменения 1.6.0, 1.6.1 и 1.7.0).

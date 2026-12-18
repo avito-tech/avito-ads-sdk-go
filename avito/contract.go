@@ -1,15 +1,19 @@
 package avito
 
+import "strings"
+
 // ContractBuilder — конструктор тела запроса для создания договора.
 //
 // Инкапсулирует правила обязательности полей по типу договора и проверяет их
 // в Build() до отправки, чтобы вместо ответа 400 вернуть понятную ошибку.
 //
-// Правила по типу:
+// Правила по типу (таблица «Что обязательно по типу» документации API):
 //
-//	service      — обязательны subject, date; запрещён cid.
-//	intermediary — обязательны subject, object, date; запрещён cid.
-//	external     — обязателен cid; запрещены parentId и number; date необязателен.
+//	service      — обязательны subject, date; нельзя передавать cid.
+//	intermediary — обязательны subject, object, date; нельзя передавать cid.
+//	external     — обязателен cid; нельзя передавать parentId, number, subject, object.
+//
+// number необязателен для service и intermediary; date для external необязателен.
 //
 // Флаги isReportingRequired и isFundsAllocationToPrincipal необязательны для
 // всех типов: не заданный флаг в тело не попадает (API подставит false),
@@ -68,7 +72,8 @@ func (b *ContractBuilder) CounterpartyType(t string) *ContractBuilder {
 	return b
 }
 
-// Subject задаёт предмет договора.
+// Subject задаёт предмет договора. Обязателен для service и intermediary,
+// для external не передаётся.
 func (b *ContractBuilder) Subject(s string) *ContractBuilder {
 	if !contains(validContractSubjects, s) {
 		b.errs = append(b.errs, validationErrorf("недопустимый subject: %q", s))
@@ -78,7 +83,8 @@ func (b *ContractBuilder) Subject(s string) *ContractBuilder {
 	return b
 }
 
-// Object задаёт действие по договору.
+// Object задаёт действие по договору. Обязательно для intermediary, для
+// external не передаётся.
 func (b *ContractBuilder) Object(o string) *ContractBuilder {
 	if !contains(validContractActions, o) {
 		b.errs = append(b.errs, validationErrorf("недопустимый object: %q", o))
@@ -100,7 +106,8 @@ func (b *ContractBuilder) Date(date string) *ContractBuilder {
 	return b
 }
 
-// Number задаёт номер договора.
+// Number задаёт номер договора. Необязателен для service и intermediary, для
+// external не передаётся.
 func (b *ContractBuilder) Number(number string) *ContractBuilder {
 	b.data["number"] = number
 	return b
@@ -157,28 +164,25 @@ func (b *ContractBuilder) Build() (map[string]any, error) {
 		if err := b.require("cid", "для внешнего договора (external) обязателен cid"); err != nil {
 			return nil, err
 		}
-		if hasParent {
-			return nil, validationErrorf("для внешнего договора (external) нельзя передавать parentId")
-		}
-		if _, ok := b.data["number"]; ok {
-			return nil, validationErrorf("для внешнего договора (external) нельзя передавать number")
+		for _, k := range []string{"parentId", "number", "subject", "object"} {
+			if _, ok := b.data[k]; ok {
+				return nil, validationErrorf("для внешнего договора (external) нельзя передавать %s", k)
+			}
 		}
 	}
 
 	if contractType == ContractTypeService || contractType == ContractTypeIntermediary {
-		for _, k := range []string{"subject", "date"} {
-			if err := b.require(k, "для договора типа "+contractType+" обязательны subject, date"); err != nil {
+		required := []string{"subject", "date"}
+		if contractType == ContractTypeIntermediary {
+			required = []string{"subject", "object", "date"}
+		}
+		for _, k := range required {
+			if err := b.require(k, "для договора типа "+contractType+" обязательны "+strings.Join(required, ", ")); err != nil {
 				return nil, err
 			}
 		}
 		if _, ok := b.data["cid"]; ok {
 			return nil, validationErrorf("для договора типа %s нельзя передавать cid", contractType)
-		}
-	}
-
-	if contractType == ContractTypeIntermediary {
-		if err := b.require("object", "для посреднического договора обязателен object"); err != nil {
-			return nil, err
 		}
 	}
 
