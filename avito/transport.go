@@ -69,13 +69,17 @@ func (t *transport) fetchToken(ctx context.Context) (accessToken, error) {
 		return accessToken{}, fmt.Errorf("avito: сетевая ошибка при получении токена: %w", err)
 	}
 	defer resp.Body.Close()
-	body, _ := io.ReadAll(resp.Body)
+	body, readErr := io.ReadAll(resp.Body)
 
 	if resp.StatusCode != http.StatusOK {
 		return accessToken{}, &APIError{
 			StatusCode: resp.StatusCode,
 			Message:    fmt.Sprintf("не удалось получить токен (HTTP %d)", resp.StatusCode),
 		}
+	}
+
+	if readErr != nil {
+		return accessToken{}, fmt.Errorf("avito: не удалось прочитать ответ при получении токена: %w", readErr)
 	}
 
 	var tr tokenResponse
@@ -157,7 +161,7 @@ func (t *transport) doQuery(ctx context.Context, method, path string, query url.
 		}
 
 		status := resp.StatusCode
-		respBody, _ := io.ReadAll(resp.Body)
+		respBody, readErr := io.ReadAll(resp.Body)
 		resp.Body.Close()
 
 		// 401 — однократно обновляем токен и повторяем без задержки.
@@ -181,6 +185,9 @@ func (t *transport) doQuery(ctx context.Context, method, path string, query url.
 		}
 
 		balance := pointBalance(resp)
+		if readErr != nil {
+			return balance, fmt.Errorf("avito: не удалось прочитать ответ на запрос %s %s: %w", method, path, readErr)
+		}
 		if out != nil && len(respBody) > 0 {
 			if err := json.Unmarshal(respBody, out); err != nil {
 				return balance, decodeError(err)

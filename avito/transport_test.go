@@ -2,6 +2,7 @@ package avito
 
 import (
 	"context"
+	"errors"
 	"io"
 	"net/http"
 	"strings"
@@ -30,6 +31,60 @@ func TestSuccessParsesBodyAndPointBalance(t *testing.T) {
 	last := ts.requests[len(ts.requests)-1]
 	if last.Auth != "Bearer test-token" {
 		t.Errorf("auth = %q", last.Auth)
+	}
+}
+
+func TestGetBalanceIncompleteResponse(t *testing.T) {
+	for _, tc := range []struct {
+		name string
+		body string
+	}{
+		{"empty", ""},
+		{"partialJSON", `{"balance":`},
+		{"validJSON", `{"balance":77}`},
+	} {
+		t.Run(tc.name, func(t *testing.T) {
+			ts := newTestServer()
+			defer ts.close()
+			ts.on("POST", "/token", tokenHandler("t"))
+			ts.on("GET", balancePath, jsonHandler(200, tc.body, map[string]string{"Content-Length": "100"}))
+
+			c := newTestClient(t, ts)
+			bal, err := c.Account.GetBalance(context.Background())
+			if bal != nil || !errors.Is(err, io.ErrUnexpectedEOF) {
+				t.Fatalf("GetBalance = (%+v, %v), want (nil, unexpected EOF)", bal, err)
+			}
+		})
+	}
+}
+
+func TestIncompleteTokenResponseIsNotCached(t *testing.T) {
+	ts := newTestServer()
+	defer ts.close()
+	ts.on("POST", "/token", jsonHandler(200, `{"access_token":"test"}`, map[string]string{"Content-Length": "100"}))
+
+	c := newTestClient(t, ts)
+	_, err := c.Account.GetBalance(context.Background())
+	if !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Errorf("GetBalance error = %v, want unexpected EOF", err)
+	}
+	if _, _, ok := c.cfg.tokenStorage.Get(c.cfg.cacheKey()); ok {
+		t.Error("токен из неполного ответа попал в кэш")
+	}
+}
+
+func TestReadErrorPreservesPointBalance(t *testing.T) {
+	ts := newTestServer()
+	defer ts.close()
+	ts.on("POST", "/token", tokenHandler("t"))
+	ts.on("GET", balancePath, jsonHandler(200, "", map[string]string{
+		"Content-Length": "100", "Api-Point-Balance": "42",
+	}))
+
+	c := newTestClient(t, ts)
+	points, err := c.tr.do(context.Background(), "GET", c.Account.accountPath("balance"), nil, nil)
+	if points != 42 || !errors.Is(err, io.ErrUnexpectedEOF) {
+		t.Fatalf("do = (%d, %v), want (42, unexpected EOF)", points, err)
 	}
 }
 
